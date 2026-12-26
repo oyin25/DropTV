@@ -1,0 +1,26 @@
+name: Attach the verified DropTV 1.0.0 release files
+on:
+  push:
+    branches: [release/v1.0.0]
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the signed APK and attach it to the draft
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo 'dde6b48db7cf158f89ac34d3eae6639b51944c61df6e9318d232338e54ed143d  DropTV-v1.0.0.apk' | cmp - DropTV-v1.0.0.apk.sha256
+          sha256sum --check DropTV-v1.0.0.apk.sha256
+          test "$(gh release view v1.0.0 --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true
+          gh release upload v1.0.0 DropTV-v1.0.0.apk DropTV-v1.0.0.apk.sha256 --repo "$GITHUB_REPOSITORY"
