@@ -1,0 +1,86 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/logs"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingBottom="18dp"
+    android:visibility="gone">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/header_height"
+        android:gravity="center_vertical">
+        <TextView style="@style/Title" android:text="@string/logs" android:layout_width="0dp" android:layout_weight="1" />
+        <ImageButton
+            android:id="@+id/clear"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="-8dp"
+            android:contentDescription="@string/clear"
+            android:background="?android:selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_trash"
+            android:tint="@color/muted" />
+    </LinearLayout>
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/card">
+        <ScrollView
+            android:id="@+id/log_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginVertical="8dp">
+            <TextView
+                android:id="@+id/log_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="10dp"
+                android:fontFamily="monospace"
+                android:textSize="12sp"
+                android:lineSpacingExtra="4dp"
+                android:textColor="@color/ink"
+                android:textIsSelectable="true" />
+        </ScrollView>
+        <LinearLayout
+            android:id="@+id/empty"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:paddingHorizontal="32dp"
+            android:orientation="vertical">
+            <ImageView
+                android:layout_width="58dp"
+                android:layout_height="58dp"
+                android:padding="15dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_logs"
+                android:background="@drawable/bg_soft"
+                android:tint="@color/accent" />
+            <TextView style="@style/Title" android:textSize="19sp" android:text="@string/empty_heading"
+                android:layout_marginTop="18dp" />
+            <TextView style="@style/Body" android:text="@string/empty_text"
+                android:layout_marginTop="8dp" android:gravity="center" />
+        </LinearLayout>
+    </FrameLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp">
+        <Button android:id="@+id/copy" style="@style/Action"
+            android:layout_width="0dp" android:layout_weight="1"
+            android:layout_marginEnd="7dp"
+            android:drawableStart="@drawable/ic_copy"
+            android:drawableTint="@color/accent"
+            android:text="@string/copy" />
+        <Button android:id="@+id/export" style="@style/Action"
+            android:layout_width="0dp" android:layout_weight="1"
+            android:layout_marginStart="7dp"
+            android:drawableStart="@drawable/ic_export"
+            android:background="@drawable/primary"
+            android:textColor="#FFFFFF"
+            android:text="@string/export" />
+    </LinearLayout>
+</LinearLayout>

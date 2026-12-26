@@ -1,0 +1,295 @@
+package dev.droptv;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.ClipData;
+import android.content.Intent;
+import android.os.Binder;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.LongConsumer;
+
+import dev.droptv.adb.AdbClient;
+import dev.droptv.files.FileSender;
+import dev.droptv.install.Installer;
+
+/**
+ * The activity binds for UI state. Only an explicit operation keeps the service
+ * started and in the foreground. All ADB traffic is serialized on one worker.
+ */
+public final class TransferService extends Service {
+    static final String CONNECT = "connect", SEND = "send", INSTALL = "install";
+    static final EventLog LOG = new EventLog();
+    private static final String CHANNEL = "transfers";
+    private static final int NOTIFICATION = 42;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private volatile AdbClient client;
+    private NotificationManager notifications;
+    private PowerManager.WakeLock wakeLock;
+    private Job active;
+    private int lastStart;
+    private boolean destroyed;
+
+    // Main-thread UI state. An empty model means there is no established connection.
+    String model = "", address = "", stage = "", detail = "", result = "";
+    boolean error;
+    int percent = -1;
+    Runnable listener;
+
+    final class LocalBinder extends Binder {
+        TransferService service() { return TransferService.this; }
+    }
+
+    @Override public IBinder onBind(Intent intent) { return new LocalBinder(); }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        notifications = getSystemService(NotificationManager.class);
+        notifications.createNotificationChannel(new NotificationChannel(
+                CHANNEL, "TV activity", NotificationManager.IMPORTANCE_LOW));
+        wakeLock = getSystemService(PowerManager.class).newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK, "droptv:operation");
+        wakeLock.setReferenceCounted(false);
+    }
+
+    boolean busy() { return active != null; }
+    boolean connected() { return !model.isEmpty(); }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        lastStart = startId;
+        if (busy()) return START_NOT_STICKY;
+        active = new Job(intent);
+        error = false;
+        result = detail = "";
+        percent = -1;
+        stage = CONNECT.equals(intent.getAction()) ? "Connecting…" : "Preparing files…";
+        startForeground(NOTIFICATION, notification());
+        wakeLock.acquire(60 * 60 * 1000L);
+        changed();
+        worker.execute(active);
+        return START_NOT_STICKY;
+    }
+
+    private Notification notification() {
+        PendingIntent open = PendingIntent.getActivity(this, 0,
+                new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(this, CHANNEL)
+                .setContentTitle(stage).setContentText(detail.isEmpty() ? getString(R.string.app_name) : detail)
+                .setSmallIcon(R.drawable.ic_tv).setContentIntent(open)
+                .setProgress(100, Math.max(0, percent), percent < 0)
+                .setOngoing(true).setOnlyAlertOnce(true).build();
+    }
+
+    void disconnect() {
+        if (busy()) return;
+        AdbClient old = client;
+        client = null;
+        if (old != null) worker.execute(old::close);
+        LOG.add("Disconnected from " + address);
+        model = address = result = "";
+        changed();
+    }
+
+    void cancel() {
+        Job job = active;
+        if (job == null || job.cancelled) return;
+        job.cancelled = true;
+        stage = "Cancelling…";
+        changed();
+        // Allow cooperative cancellation first so the worker can remove a staged
+        // file or abandon an install session. A stalled socket needs a hard close.
+        main.postDelayed(() -> {
+            if (active == job && client != null) client.close();
+        }, connected() ? 2500 : 0);
+    }
+
+    private void changed() {
+        if (!destroyed && listener != null) listener.run();
+    }
+
+    private void finish(Job job, String message, boolean failed) {
+        if (destroyed || job != active) return;
+        if (client == null || client.isClosed() || job.tvName.isEmpty()) {
+            if (client != null) client.close();
+            client = null;
+            model = address = "";
+        } else {
+            model = job.tvName;
+            address = job.endpoint;
+        }
+        error = failed;
+        LOG.add((failed ? "Error • " : "") + message);
+        result = !failed && CONNECT.equals(job.action) && connected() ? "" : message;
+        active = null;
+        if (wakeLock.isHeld()) wakeLock.release();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelfResult(lastStart);
+        changed();
+    }
+
+    @Override public void onTimeout(int startId, int fgsType) {
+        cancel();
+        if (client != null) client.close();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+
+    @Override public void onDestroy() {
+        destroyed = true;
+        listener = null;
+        if (active != null) active.cancelled = true;
+        if (client != null) client.close();
+        worker.shutdownNow();
+        if (wakeLock.isHeld()) wakeLock.release();
+        super.onDestroy();
+    }
+
+    private final class Job implements Runnable, Installer.Device {
+        final String action;
+        final Intent intent;
+        volatile boolean cancelled;
+        String tvName = model, endpoint = address;
+        String file = "", previousStage = "";
+        long lastUpdate, lastNotification;
+        int completed;
+
+        Job(Intent intent) {
+            this.intent = intent;
+            action = intent.getAction();
+        }
+
+        @Override public void run() {
+            try {
+                String message = CONNECT.equals(action) ? connect() : transfer();
+                main.post(() -> finish(this, message, false));
+            } catch (Exception failure) {
+                boolean stopped = cancelled || failure instanceof CancellationException;
+                String message = stopped ? "Cancelled." : explain(failure);
+                if (completed > 0) message += " Files already sent: " + completed + ".";
+                String finalMessage = message;
+                main.post(() -> finish(this, finalMessage, !stopped));
+            }
+        }
+
+        private String explain(Exception failure) {
+            log(failure.toString());
+            if (failure instanceof ConnectException || failure instanceof NoRouteToHostException) {
+                return "Can’t reach the TV. Check Wi-Fi, the address and network debugging.";
+            }
+            String reason = failure.getMessage();
+            if (reason == null || reason.trim().isEmpty()) return "Operation failed. Check Logs for details.";
+            return reason.length() > 180 ? reason.substring(0, 177) + "…" : reason;
+        }
+
+        private String connect() throws Exception {
+            Endpoint target = new Endpoint(intent.getStringExtra("ip"), intent.getStringExtra("port"));
+            endpoint = target.toString();
+            log("$ adb connect " + endpoint);
+            client = new AdbClient(Identity.load());
+            checkCancelled();
+            client.connect(target.ip, target.port, () -> {
+                log("Waiting for approval on the TV");
+                progress("Allow debugging on your TV", 0, -1);
+            });
+            try {
+                String name = shell("getprop ro.product.model").trim();
+                checkCancelled();
+                tvName = name.isEmpty() || name.length() > 80 ? "Android TV" : name;
+                getSharedPreferences("tv", MODE_PRIVATE).edit()
+                        .putString("ip", target.ip).putString("port", String.valueOf(target.port)).apply();
+                return "Connected to " + tvName + " at " + endpoint;
+            } finally {
+                if (tvName.isEmpty()) client.close();
+            }
+        }
+
+        private String transfer() throws IOException {
+            if (client == null || client.isClosed()) throw new IOException("Connect to the TV first.");
+            ClipData files = intent.getClipData();
+            int count = files.getItemCount();
+            String saved = "";
+            for (int i = 0; i < count; i++) {
+                checkCancelled();
+                Documents doc = new Documents(getContentResolver(), files.getItemAt(i).getUri());
+                file = (count > 1 ? (i + 1) + "/" + count + "  ·  " : "") + doc.name;
+                log((INSTALL.equals(action) ? "Installing " : "Sending ") + file);
+                if (INSTALL.equals(action)) {
+                    doc.install(getCacheDir(), this, this::progress);
+                    return "Installed " + doc.name + " on your TV.";
+                }
+                progress("Sending files", 0, doc.size);
+                try (InputStream in = doc.open()) {
+                    saved = FileSender.send(this, in, doc.name, doc.size,
+                            n -> progress("Sending files", n, doc.size));
+                }
+                completed++;
+                log("Saved to /sdcard/Download/" + saved);
+            }
+            return (count == 1 ? saved : count + " files") + " sent to Downloads.";
+        }
+
+        @Override public String shell(String command) throws IOException {
+            if (!command.startsWith("rm -f ") && !command.startsWith("pm install-abandon ")) {
+                checkCancelled();
+            }
+            log("$ adb shell " + command);
+            String output = client.shell(command);
+            if (!output.trim().isEmpty()) log(output);
+            return output;
+        }
+
+        @Override public void push(InputStream input, String path, LongConsumer progress) throws IOException {
+            checkCancelled();
+            log("$ adb push [stream] " + path);
+            client.push(input, path, progress);
+        }
+
+        private void log(String text) {
+            main.post(() -> {
+                LOG.add(text);
+                changed();
+            });
+        }
+
+        private void checkCancelled() {
+            if (cancelled) throw new CancellationException();
+        }
+
+        private void progress(String title, long sent, long total) {
+            checkCancelled();
+            long now = SystemClock.elapsedRealtime();
+            if (previousStage.equals(title) && now - lastUpdate < 90 && sent != total) return;
+            lastUpdate = now;
+            previousStage = title;
+            int value = total <= 0 ? -1 : (int) Math.min(100, sent * 100.0 / total);
+            String info = file.isEmpty() ? endpoint : file;
+            boolean notify = now - lastNotification > 500;
+            if (notify) lastNotification = now;
+            main.post(() -> {
+                if (cancelled || active != this || destroyed) return;
+                stage = title;
+                detail = info;
+                percent = value;
+                if (notify && notifications.areNotificationsEnabled()) {
+                    notifications.notify(NOTIFICATION, notification());
+                }
+                changed();
+            });
+        }
+    }
+}

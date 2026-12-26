@@ -1,0 +1,64 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="200dp" android:height="104dp"
+    android:viewportWidth="300" android:viewportHeight="156">
+    <!-- The TV, plant and remote are drawn at a common scale. -->
+    <path android:fillColor="@color/soft" android:pathData="M13,107C0,56 56,57 85,32C130,-8 173,12 202,33C225,51 274,43 284,87C293,128 247,138 164,138C93,138 23,143 13,107Z" />
+    <path android:fillColor="#24685AC3" android:pathData="M25,136a124,5 0,1 0,248 0a124,5 0,1 0,-248 0" />
+    <path android:fillColor="#9784FF" android:pathData="M22,42Q24,51 32,52Q24,53 22,62Q21,53 12,52Q21,51 22,42 M268,66Q269,73 276,74Q269,75 268,82Q267,75 260,74Q267,73 268,66 M70,12Q71,17 76,18Q71,19 70,24Q69,19 64,18Q69,17 70,12" />
+    <path android:fillColor="#FFB781" android:pathData="M41,29a3,3 0,1 0,6 0a3,3 0,1 0,-6 0 M278,52a2.5,2.5 0,1 0,5 0a2.5,2.5 0,1 0,-5 0" />
+    <!-- Feet and bezel -->
+    <path android:fillColor="#33305C" android:pathData="M82,117l-13,17q-2,3 2,3h5l17,-17 M216,117l13,17q2,3 -2,3h-5l-17,-17" />
+    <path android:pathData="M64,23H234Q242,23 242,31V116Q242,124 234,124H64Q56,124 56,116V31Q56,23 64,23Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="60" android:startY="20" android:endX="187" android:endY="127"
+                android:startColor="#514F81" android:endColor="#201F46" android:type="linear" />
+        </aapt:attr>
+    </path>
+    <path android:strokeWidth="1.7" android:strokeColor="#696491" android:pathData="M58,108V31Q58,25 65,25H217" />
+    <path android:strokeColor="#B0A9DF" android:strokeWidth="1.7" android:strokeLineCap="round" android:pathData="M145,120.8h8" />
+    <group>
+        <clip-path android:pathData="M65,29H233Q236,29 236,32V114Q236,117 233,117H65Q62,117 62,114V32Q62,29 65,29Z" />
+        <path android:pathData="M62,29H236V117H62Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="134" android:startY="29" android:endX="165" android:endY="103" android:type="linear">
+                    <item android:color="#8172FC" android:offset="0"/>
+                    <item android:color="#C8ADF8" android:offset="0.52"/>
+                    <item android:color="#FFD1A8" android:offset="1"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#33FFF5D8" android:pathData="M147,68a31,31 0,1 0,62 0a31,31 0,1 0,-62 0" />
+        <path android:fillColor="#FFF6CC" android:pathData="M157,68a21,21 0,1 0,42 0a21,21 0,1 0,-42 0" />
+        <path android:fillColor="#9AFFFFFF" android:pathData="M75,55q3,-6 9,-5q5,-12 15,-4q5,-2 8,5q6,0 8,4Z M195,49q3,-5 8,-4q7,-9 12,0q6,-1 8,4Z" />
+        <path android:fillColor="#B698F0" android:pathData="M60,84L112,69L130,73L145,69L183,90L213,70L238,67V120H60Z" />
+        <path android:fillColor="#8867ED" android:pathData="M61,79L92,68L116,76L152,92L181,83L206,69L241,60V122H60Z" />
+        <path android:fillColor="#7361DE" android:pathData="M62,87Q80,75 104,82L151,97Q167,99 197,81L240,73V123H60Z" />
+        <path android:fillColor="#B8A3FF" android:pathData="M134,91H186L201,117H90Z" />
+        <path android:strokeColor="#FFE4C9" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M157,94h16 M149,97h12 M159,101h9 M145,105h11" />
+        <path android:fillColor="#5340BF" android:pathData="M60,74Q78,70 117,89L156,96Q120,99 118,120H60Z M240,71Q218,80 203,84L172,93Q212,100 218,120H240Z" />
+        <path android:fillColor="#382A96" android:pathData="M60,93Q89,91 125,105L155,114L177,122H60Z M240,75L226,85L187,95L165,106L116,119H240Z" />
+        <path android:fillColor="#2F277E" android:pathData="M222,64l-9,24h5l-8,11h23l-8,-11h5z M209,79l-7,16h3l-6,9h19l-6,-9h3z M84,78l-9,22h4l-7,11h23l-8,-11h5z M97,88l-9,20h18z M62,104Q94,97 152,120H60Z M239,92L158,122H239Z" />
+        <path android:fillColor="#11FFFFFF" android:pathData="M60,26H122L78,118H60Z M129,26H144L100,118H85Z" />
+    </group>
+    <!-- Wireless signal -->
+    <group android:pivotX="248" android:pivotY="27" android:rotation="23">
+        <path android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeColor="#8066FF" android:pathData="M232,15Q248,1 264,15 M238,22Q248,13 258,22" />
+        <path android:fillColor="#8066FF" android:pathData="M244.5,29a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0"/>
+    </group>
+    <!-- Plant -->
+    <path android:fillColor="#3EA695" android:pathData="M40,117Q19,115 15,92Q34,92 40,117 M42,114Q41,93 63,87Q63,108 42,114" />
+    <path android:fillColor="#62D4B6" android:pathData="M41,111Q22,94 36,69Q51,83 41,111 M39,116Q25,101 13,107Q15,117 39,116 M43,116Q53,103 67,106Q63,118 43,116" />
+    <path android:strokeWidth="1.6" android:strokeColor="#297D79" android:strokeLineCap="round" android:pathData="M42,117L38,85 M40,115L24,101 M43,114L55,98" />
+    <path android:fillColor="#F29B67" android:pathData="M24,114h34l-4,19q-1,4 -5,4H33q-4,0 -5,-4Z" />
+    <path android:fillColor="#FFC58E" android:pathData="M24,114H48L44,137H33q-4,0 -5,-4Z M23,113h36v6H23Z" />
+    <!-- Remote control -->
+    <group android:pivotX="241" android:pivotY="112" android:rotation="17">
+        <path android:fillColor="#27254B" android:pathData="M226,75q0,-9 10,-9h11q9,0 9,9v55q0,9 -9,9h-11q-10,0 -10,-9z" />
+        <path android:fillColor="#494675" android:pathData="M226,75q0,-9 9,-9h10q8,0 8,9v54q0,8 -8,8h-10q-9,0 -9,-8z" />
+        <path android:fillColor="#FF9889" android:pathData="M231.5,74a2.5,2.5 0,1 0,5 0a2.5,2.5 0,1 0,-5 0" />
+        <path android:fillColor="#D2CAFF" android:pathData="M230,92a9.5,9.5 0,1 0,19 0a9.5,9.5 0,1 0,-19 0" />
+        <path android:fillColor="#504481" android:pathData="M234.5,92a5,5 0,1 0,10 0a5,5 0,1 0,-10 0" />
+        <path android:strokeColor="#A99DF0" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M234,109v1 M245,109v1 M234,118v8 M245,118v8" />
+    </group>
+</vector>

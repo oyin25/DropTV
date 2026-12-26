@@ -1,0 +1,18 @@
+<resources>
+    <style name="DayNightBase" parent="android:style/Theme.Material.NoActionBar" />
+    <color name="canvas">#10111B</color>
+    <color name="surface">#1D1F2F</color>
+    <color name="primary">#6A50EE</color>
+    <color name="accent">#B4A8FF</color>
+    <color name="ink">#F8F7FF</color>
+    <color name="muted">#BABDD2</color>
+    <color name="hint">#979BB3</color>
+    <color name="stroke">#424760</color>
+    <color name="edge">#2E3148</color>
+    <color name="soft">#34305C</color>
+    <color name="mint">#173F43</color>
+    <color name="teal">#6DE1CC</color>
+    <color name="danger">#FF8795</color>
+    <color name="ripple">#40AFA3FE</color>
+    <bool name="light_bars">false</bool>
+</resources>

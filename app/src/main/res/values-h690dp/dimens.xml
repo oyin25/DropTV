@@ -1,0 +1,12 @@
+<resources>
+    <dimen name="hero_height">112dp</dimen>
+    <dimen name="header_height">64dp</dimen>
+    <dimen name="gap">16dp</dimen>
+    <dimen name="page_edge">20dp</dimen>
+    <dimen name="card_top">16dp</dimen>
+    <dimen name="form_gap">21dp</dimen>
+    <dimen name="tile_padding">17dp</dimen>
+    <dimen name="tile_icon">44dp</dimen>
+    <dimen name="tile_gap">14dp</dimen>
+    <dimen name="nav_height">70dp</dimen>
+</resources>
