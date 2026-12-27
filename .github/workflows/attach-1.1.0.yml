@@ -1,0 +1,31 @@
+name: Attach verified DropTV 1.1.0 release files
+on:
+  push:
+    branches: [publish/v1.1.0-signed]
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.repository == 'tanishdt/DropTV'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify the APK, signing certificate and checksum
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          echo 'c5b70c76ed8daa2243bd7a7dff2dda6f9c41f5c00a21c389c02f28d38eebaacf  DropTV-v1.1.0.apk' | cmp - DropTV-v1.1.0.apk.sha256
+          sha256sum -c DropTV-v1.1.0.apk.sha256
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          bash ../tools/verify-update.sh DropTV-v1.1.0.apk 1.1.0 2
+      - name: Attach the two verified files to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          gh api repos/tanishdt/DropTV/releases/499219672 | jq -e '.draft and .tag_name == "v1.1.0" and .target_commitish == "bb3908fdbb077fee6989e6a05cd0c320ef807d94" and (.assets | length == 0)' >/dev/null
+          gh release upload v1.1.0 DropTV-v1.1.0.apk DropTV-v1.1.0.apk.sha256 --repo tanishdt/DropTV
