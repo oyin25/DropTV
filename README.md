@@ -2,9 +2,11 @@
 
 Send files and install APKs or APKM bundles on your Android TV from your Android phone. DropTV speaks Android Debug Bridge (ADB) directly over your local network. You don’t need a computer, root access, a command line, or a companion app on the TV.
 
-**[Download DropTV v1.0.0 for Android](https://github.com/tanishdt/DropTV/releases/download/v1.0.0/DropTV-v1.0.0.apk)** · [Release notes and assets](https://github.com/tanishdt/DropTV/releases/tag/v1.0.0) · [SHA-256 checksum](https://github.com/tanishdt/DropTV/releases/download/v1.0.0/DropTV-v1.0.0.apk.sha256) · [Latest release](https://github.com/tanishdt/DropTV/releases/latest)
+**[Download DropTV v1.2.0 for Android](https://github.com/tanishdt/DropTV/releases/download/v1.2.0/DropTV-v1.2.0.apk)** · [Release notes and assets](https://github.com/tanishdt/DropTV/releases/tag/v1.2.0) · [SHA-256 checksum](https://github.com/tanishdt/DropTV/releases/download/v1.2.0/DropTV-v1.2.0.apk.sha256) · [Latest release](https://github.com/tanishdt/DropTV/releases/latest)
 
-**v1.1.0 in development** — Select multiple installed phone apps, APKs, APKMs, or documents. Review the selection and tap **Send** once. DropTV processes the checked items one by one. The download above is v1.0.0. The batch instructions below describe v1.1.0.
+**New in v1.2.0** · Themed dialogs, automatic reconnection after browsing files, and verified in-app updates. Select several apps or files and tap **Send** once to transfer them one by one.
+
+[Created by @tanish7v](https://tanish.digital/)
 
 Install DropTV **on your phone** running Android 8.0 or later. Your TV must support classic ADB over TCP. Check [TV compatibility](#tv-compatibility) before you start.
 
@@ -35,12 +37,19 @@ These light-mode renders use the app’s Android layouts with **demo data**.
   <img src="docs/logs.png" width="240" alt="Logs in light mode with demo ADB activity and controls to copy, export, or clear entries">
 </p>
 
+### Install apps in light and dark mode
+
+<p align="center">
+  <img src="docs/install.png" height="210" alt="Light dialog with choices for phone apps and APK or APKM files">
+  <img src="docs/install-night.png" height="210" alt="Compact dark dialog with the same choices">
+</p>
+
 ## Get started
 
 ### TV compatibility
 
 - **Phone** — Android 8.0 (API 26) or later. You don’t need to enable developer options on the phone.
-- **TV** — Android TV or a compatible Google TV device with **classic TCP ADB** enabled. The usual port is `5555`. Some manufacturers disable this feature or expose only Android’s newer pairing-code and TLS wireless debugging service. DropTV v1.0.0 cannot pair with those devices.
+- **TV** — Android TV or a compatible Google TV device with **classic TCP ADB** enabled. The usual port is `5555`. Some manufacturers disable this feature or expose only Android’s newer pairing-code and TLS wireless debugging service. DropTV v1.2.0 cannot pair with those devices.
 - **Network** — Both devices must be able to reach each other on the same trusted local network. A TV connected by Ethernet can work with a phone on Wi-Fi if the router allows communication between them.
 
 > [!IMPORTANT]
@@ -48,34 +57,34 @@ These light-mode renders use the app’s Android layouts with **demo data**.
 
 ### Verify the download
 
-The signed **v1.0.0** release uses application ID `dev.droptv` and version code `1`. The APK checksum identifies the exact downloaded file. The certificate fingerprint identifies the signing certificate and can be compared across builds signed with the same key.
+The signed **v1.2.0** release uses application ID `dev.droptv` and version code `3`. The APK checksum identifies the exact downloaded file. The certificate fingerprint identifies the signing certificate and can be compared across builds signed with the same key.
 
 | Value | SHA-256 |
 | --- | --- |
-| [DropTV-v1.0.0.apk](https://github.com/tanishdt/DropTV/releases/download/v1.0.0/DropTV-v1.0.0.apk) | `dde6b48db7cf158f89ac34d3eae6639b51944c61df6e9318d232338e54ed143d` |
+| [DropTV-v1.2.0.apk](https://github.com/tanishdt/DropTV/releases/download/v1.2.0/DropTV-v1.2.0.apk) | `fbd022824ae2df5fe126411cb1745c871d0a874b9b7250438466e8a08c6544a4` |
 | Signer certificate | `ae53d86ea68a44573fb4fc120ed6a55f87f0608d028799e4c58787ea47d8c1ef` |
 
 <details>
 <summary><strong>Check the file and signing certificate on a computer</strong></summary>
 
-Download the APK and [its checksum file](https://github.com/tanishdt/DropTV/releases/download/v1.0.0/DropTV-v1.0.0.apk.sha256) into the same folder. Open a terminal there and use the command for your platform.
+Download the APK and [its checksum file](https://github.com/tanishdt/DropTV/releases/download/v1.2.0/DropTV-v1.2.0.apk.sha256) into the same folder. Open a terminal there and use the command for your platform.
 
 **Linux**
 
 ```sh
-sha256sum -c DropTV-v1.0.0.apk.sha256
+sha256sum -c DropTV-v1.2.0.apk.sha256
 ```
 
 **macOS**
 
 ```sh
-shasum -a 256 -c DropTV-v1.0.0.apk.sha256
+shasum -a 256 -c DropTV-v1.2.0.apk.sha256
 ```
 
 **Windows PowerShell**
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -Path .\DropTV-v1.0.0.apk
+Get-FileHash -Algorithm SHA256 -Path .\DropTV-v1.2.0.apk
 ```
 
 The Linux and macOS commands should report `OK`. On Windows, compare the displayed hash with the APK row above, ignoring letter case.
@@ -83,7 +92,7 @@ The Linux and macOS commands should report `OK`. On Windows, compare the display
 To check the signature, run [apksigner](https://developer.android.com/tools/apksigner) from Android SDK Build Tools. The following command assumes it is on your PATH.
 
 ```sh
-apksigner verify --verbose --print-certs DropTV-v1.0.0.apk
+apksigner verify --verbose --print-certs DropTV-v1.2.0.apk
 ```
 
 Verification should succeed for APK signature schemes v2 and v3. Compare **Signer #1 certificate SHA-256 digest** with the certificate row above. The public key digest is a separate field. If verification fails or a value differs, stop and obtain a fresh copy from the release page.
@@ -92,16 +101,20 @@ Verification should succeed for APK signature schemes v2 and v3. Compare **Signe
 
 ### Install on your phone
 
-1. Download the [signed APK](https://github.com/tanishdt/DropTV/releases/download/v1.0.0/DropTV-v1.0.0.apk) and open it from your browser or file manager.
+1. Download the [signed APK](https://github.com/tanishdt/DropTV/releases/download/v1.2.0/DropTV-v1.2.0.apk) and open it from your browser or file manager.
 2. If Android asks, open **Settings → Install unknown apps** for the app that opened the download. Allow installation from that source only if you trust it.
-3. Return to the Android installer, select **Install**, then **Open**. You can revoke the source’s installation permission afterward. DropTV itself needs no permission to install packages on the phone.
+3. Return to the Android installer, select **Install**, then **Open**. You can revoke the source’s installation permission afterward. Sending apps to the TV doesn’t require phone installation permission.
 4. On Android 13 and later, DropTV may request notification permission when you first send or install a file. This is optional. You can always check progress in **Home**.
 
 ### Updating DropTV
 
-Keep the previous version installed. When the signed v1.1.0 APK is available, open it on the same phone and choose **Update** in Android’s installer. The package stays `dev.droptv` and the version code increases from 1 to 2. An in-place update preserves preferences and the phone’s ADB identity. If Android rejects the update, check the signing certificate above before taking any other action.
+Keep DropTV installed. On v1.0.0 or v1.1.0, open the [signed v1.2.0 APK](https://github.com/tanishdt/DropTV/releases/download/v1.2.0/DropTV-v1.2.0.apk) on the same phone and choose **Update**. On v1.1.0 you can also reach the release page through **? → Check for updates → View update**. The original signing certificate and package ID let Android preserve your settings and ADB identity.
 
-v1.0.0 has no in-app update checker. Starting in v1.1.0, tap **? → Check for updates** to check GitHub for a newer stable release with an APK. Tap **View update** to open the release page, then download and open its APK. Android asks for confirmation.
+From v1.2.0, DropTV checks GitHub for stable updates when the app is active, normally at most once per hour. With notifications enabled it also requests a background check every six hours. Android may delay those checks. You can disable automatic checks or check manually in **About**.
+
+1. When DropTV is idle, choose **Update** in the prompt. **Later** postpones this version for a day.
+2. Android downloads the APK in the background. Return to DropTV if you switch away. DropTV checks the file size, SHA-256, package ID, version and signing certificate before opening the installer.
+3. If prompted, allow installs from DropTV and return to the app. Confirm **Update** in Android’s installer.
 
 ### Set up your TV
 
@@ -147,7 +160,7 @@ Sending an APK through **Send files** saves a copy in Downloads. Use **Install a
 
 ### Which package should I choose?
 
-| Format | Support in v1.1.0 |
+| Format | Support in v1.2.0 |
 | --- | --- |
 | Standalone `.apk` | Supported. It must contain an Android manifest and be installable on its own. A single split from a bundle usually cannot be installed separately. |
 | ZIP-format `.apkm` | Supported when unencrypted and containing `base.apk` with the required compatible splits. |
@@ -167,6 +180,8 @@ DropTV groups conventional `config.<variant>.apk` and `split_config.<variant>.ap
 Bundles are limited to **512 APKs** and **8 GiB of uncompressed APK data**, counted before filtering. DropTV rejects duplicate APK names, duplicate recognized configurations, unsafe APK paths, and empty parts. It verifies the size and CRC of each selected part while streaming. Unusual naming conventions can prevent automatic selection. Android Package Manager makes the final decision on signatures, required splits, Android version, and update compatibility.
 
 ### Progress and cancellation
+
+Take your time in the picker. Before sending, DropTV checks the connection and tries to reconnect once to the original address if needed. It checks the reported model and stops if it changed. If the check fails, tap **Retry selection** while the selection is still available. A transfer or installation that already started is never automatically replayed.
 
 DropTV runs one operation at a time in a foreground service. You can switch tabs or use another app while it works. Both queues continue after an individual failure such as an unreadable file or an incompatible app. Connection loss stops the queue. Tap **Cancel** on Home to stop the remaining items and request cleanup. Completed items stay on the TV. Retry only the failed or skipped items.
 
@@ -214,10 +229,12 @@ DropTV connects to the address you enter. It has no account system, analytics SD
 
 | Android permission | Purpose |
 | --- | --- |
-| `INTERNET` | Connect to the TV and contact the GitHub releases API over HTTPS when you tap **Check for updates**. |
+| `INTERNET` | Connect to the TV, check GitHub for updates and download an update you choose. |
+| `ACCESS_NETWORK_STATE` | Schedule checks when a network is available. |
+| `REQUEST_INSTALL_PACKAGES` | Ask Android to install a verified DropTV update on your phone. You control this permission in Android settings. |
 | `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` | Keep user-initiated work active when the app leaves the foreground. |
 | `WAKE_LOCK` | Keep the CPU awake during an operation. The partial wake lock has a one-hour timeout and is released when the operation finishes. |
-| `POST_NOTIFICATIONS` | Show status and progress on Android 13 and later. Granting this permission is optional. |
+| `POST_NOTIFICATIONS` | Show transfer progress and available updates on Android 13 and later. Granting this permission is optional. |
 
 The [manifest](app/src/main/AndroidManifest.xml) requests no broad storage access. The Android document picker grants access to the items you select. DropTV stores the last successful address and port in private preferences and keeps its ADB authorization key in Android Keystore. This per-installation key is separate from the release signing certificate. App backup is disabled.
 
@@ -227,7 +244,7 @@ Logs may include network addresses, device details, filenames, paths, and packag
 
 ## Architecture
 
-The app uses native Android views, Java, and Android platform APIs. Production code has no third-party runtime dependencies. The main sources live under [app/src/main/java/dev/droptv](app/src/main/java/dev/droptv).
+The app uses native Android views, Java, and Android platform APIs. AndroidX Core’s FileProvider grants the installer temporary read access to the verified APK. The main sources live under [app/src/main/java/dev/droptv](app/src/main/java/dev/droptv).
 
 | Component | Responsibility |
 | --- | --- |
@@ -277,7 +294,8 @@ The [test suite](app/src/test/java/dev/droptv) runs without a physical TV or per
 - **AdbClientTest** uses a local loopback simulator for authorization, shell output, multi-packet file transfer, connection loss, cancellation, and invalid responses.
 - **FileSenderTest** checks filename handling and runs the generated shell commands in a temporary directory on Linux. The shell-specific cases are skipped on other hosts.
 - **InstallerTest** checks split selection, damaged bundles, session validation, failed writes and commits, and cleanup using simulated devices.
-- **MainActivityTest** uses Robolectric on API 35 for the UI, picker requests, foreground worker errors, clipboard and export behavior, and a compact dark-mode layout.
+- **TransferTargetTest** covers idle connections, reconnect failures and changes to the TV address or model.
+- **MainActivityTest** uses Robolectric on API 35 for the UI, picker recovery, update prompts and validation, foreground worker errors, clipboard and export behavior, and a compact dark-mode layout.
 
 To run just the installer tests during development, use the following command.
 
