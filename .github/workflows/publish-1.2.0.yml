@@ -1,0 +1,31 @@
+name: Publish signed DropTV v1.2.0
+on:
+  push:
+    branches: ['publish/v1.2.0-signed']
+
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'tanishdt/DropTV'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify release files and publish from the tested source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: 'a0848058c9ae27f05ffea6040f36c036639ec812'
+          DIGEST: 'fbd022824ae2df5fe126411cb1745c871d0a874b9b7250438466e8a08c6544a4'
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          apk=DropTV-v1.2.0.apk
+          test "$(gh api repos/tanishdt/DropTV/commits/main --jq .sha)" = "$TARGET"
+          echo "$DIGEST  $apk" | cmp - "dist/$apk.sha256"
+          (cd dist && sha256sum -c "$apk.sha256")
+          bash tools/verify-update.sh "dist/$apk" 1.2.0 3
+          gh release create v1.2.0 --target "$TARGET" --title "DropTV v1.2.0" \
+            --notes-file docs/releases/v1.2.0.md --latest "dist/$apk" "dist/$apk.sha256"
