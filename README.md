@@ -4,6 +4,8 @@ Send files and install APKs or APKM bundles on your Android TV from your Android
 
 **[Download DropTV v1.0.0 for Android](https://github.com/tanishdt/DropTV/releases/download/v1.0.0/DropTV-v1.0.0.apk)** · [Release notes and assets](https://github.com/tanishdt/DropTV/releases/tag/v1.0.0) · [SHA-256 checksum](https://github.com/tanishdt/DropTV/releases/download/v1.0.0/DropTV-v1.0.0.apk.sha256) · [Latest release](https://github.com/tanishdt/DropTV/releases/latest)
 
+**v1.1.0 in development** — Select multiple installed phone apps, APKs, APKMs, or documents. Review the selection and tap **Send** once. DropTV processes the checked items one by one. The download above is v1.0.0. The batch instructions below describe v1.1.0.
+
 Install DropTV **on your phone** running Android 8.0 or later. Your TV must support classic ADB over TCP. Check [TV compatibility](#tv-compatibility) before you start.
 
 <p align="center">
@@ -20,7 +22,7 @@ Install DropTV **on your phone** running Android 8.0 or later. Your TV must supp
 | --- | --- |
 | **Connect** using an IPv4 address and port | Approve the debugging prompt on first use. DropTV remembers your last successful connection settings. |
 | **Send files** from Android’s system picker | Find one or more files in Downloads. Duplicate names get a numbered suffix. |
-| **Install apps** from a trusted APK or APKM | Android Package Manager installs the app or updates a compatible existing installation. |
+| **Install apps** from your phone or trusted APK and APKM files | Review your choices and tap **Send**. Android Package Manager installs or updates each compatible app separately. |
 | **Watch progress** on Home or in a notification | The operation continues when you switch tabs or apps. You can request cancellation from Home. |
 | **Review Logs** and copy or export the text | See ADB operations, TV responses, and any installation errors without opening a terminal. |
 
@@ -95,6 +97,12 @@ Verification should succeed for APK signature schemes v2 and v3. Compare **Signe
 3. Return to the Android installer, select **Install**, then **Open**. You can revoke the source’s installation permission afterward. DropTV itself needs no permission to install packages on the phone.
 4. On Android 13 and later, DropTV may request notification permission when you first send or install a file. This is optional. You can always check progress in **Home**.
 
+### Updating DropTV
+
+Keep the previous version installed. When the signed v1.1.0 APK is available, open it on the same phone and choose **Update** in Android’s installer. The package stays `dev.droptv` and the version code increases from 1 to 2. An in-place update preserves preferences and the phone’s ADB identity. If Android rejects the update, check the signing certificate above before taking any other action.
+
+v1.0.0 has no in-app update checker. Starting in v1.1.0, tap **? → Check for updates** to check GitHub for a newer stable release with an APK. Tap **View update** to open the release page, then download and open its APK. Android asks for confirmation.
+
 ### Set up your TV
 
 1. Open **Settings → System → About** on the TV. Some models use **Settings → Device Preferences → About**.
@@ -115,27 +123,31 @@ DropTV remembers the last successful address and port. If your router assigns th
 
 1. Connect to the TV and tap **Send files**.
 2. Select one or more documents in Android’s file picker. Many pickers let you long-press the first file and tap others to add them.
-3. Watch the current file and progress on **Home**. A file provider that omits the size will produce an indeterminate progress bar.
-4. Open **Downloads** on the TV using a file manager. Check **Logs** for the final saved names.
+3. Review the list, uncheck any files you want to skip, then tap **Send**. Files transfer in the order shown.
+4. Watch the current item number and progress on **Home**. A file provider that omits the size will produce an indeterminate progress bar.
+5. Open **Downloads** on the TV using a file manager. Check **Logs** for the final saved names.
 
 DropTV streams each document to a temporary file in `/sdcard/Download`. It checks the resulting length when the source reports a size and then moves the file into place. It sanitizes unsupported filename characters and shortens overly long names. If `<name>.<ext>` already exists, the next copy becomes `<name> (1).<ext>`, with numbering up to 999.
 
-A batch stops at the first error. Completed files stay on the TV. Retry just the remaining files to avoid duplicates. Sending an APK through **Send files** simply saves a copy in Downloads. Use **Install apps** to run the installer.
+Sending an APK through **Send files** saves a copy in Downloads. Use **Install apps** to run the installer.
 
 ## Install apps
 
 > [!WARNING]
-> Selecting a package starts the installation immediately. Choose a trusted package intended for your TV. Android’s signature checks establish package integrity and update compatibility, but they cannot establish that an app is safe to use.
+> Choose apps you trust and have permission to copy. A phone app can install successfully yet lack a TV launcher icon, remote support, or a compatible license.
 
-1. Tap **Install apps** and select **one** `.apk` or `.apkm` file from your phone.
-2. Wait while DropTV prepares the package, sends the selected APKs, and asks Android Package Manager to complete the installation. The percentage applies to the current stage. The TV may still be processing the installation after the transfer reaches 100%.
-3. Wait for the success message on **Home** or check **Logs** for the final result. Find the installed app in the TV’s app list or **Settings → Apps**. Phone-only apps may lack a TV launcher entry or remote-control support.
+1. Connect to the TV and tap **Install apps**.
+2. Choose **Apps on this phone** to check one or more launcher apps. Or choose **APK or APKM files** and use Android’s picker to select one or more complete packages.
+3. Review the checked items and tap **Send**. DropTV finishes each installation before starting the next. The percentage applies to the current stage of the current item.
+4. Check the summary on **Home** and individual results in **Logs**. Find installed apps under **Settings → Apps** on the TV.
+
+**Apps on this phone** sends the installed base APK and its installed split APKs together. App data, accounts, settings and downloads stay on the phone. If the phone’s APKs are unreadable or built for a different CPU or Android version, choose a TV-compatible APK or APKM instead.
 
 **Storage requirements.** DropTV makes one temporary copy of the selected package in the phone’s private cache so it can read the archive even when the file provider supplies a stream. The app reserves 16 MiB of available space in its size check. The TV needs space for a temporary APK, the installation session, and the installed app. DropTV attempts to remove the cache copy and staged files when finished.
 
 ### Which package should I choose?
 
-| Format | Support in v1.0.0 |
+| Format | Support in v1.1.0 |
 | --- | --- |
 | Standalone `.apk` | Supported. It must contain an Android manifest and be installable on its own. A single split from a bundle usually cannot be installed separately. |
 | ZIP-format `.apkm` | Supported when unencrypted and containing `base.apk` with the required compatible splits. |
@@ -156,7 +168,7 @@ Bundles are limited to **512 APKs** and **8 GiB of uncompressed APK data**, coun
 
 ### Progress and cancellation
 
-DropTV runs one operation at a time in a foreground service. You can switch tabs or use another app while it works. Tap **Cancel** on Home to request cleanup. If the TV stops responding, DropTV may close the connection to interrupt the operation.
+DropTV runs one operation at a time in a foreground service. You can switch tabs or use another app while it works. Both queues continue after an individual failure such as an unreadable file or an incompatible app. Connection loss stops the queue. Tap **Cancel** on Home to stop the remaining items and request cleanup. Completed items stay on the TV. Retry only the failed or skipped items.
 
 A lost connection or force-stop can leave a temporary file or unfinished installation session on the TV. Transfers do not automatically resume. If the connection drops during the final installation step, check **Settings → Apps** on the TV before retrying. Cancelling cannot reverse a completed installation.
 
@@ -202,12 +214,14 @@ DropTV connects to the address you enter. It has no account system, analytics SD
 
 | Android permission | Purpose |
 | --- | --- |
-| `INTERNET` | Open the TCP socket to the TV. Android requires this permission even for a local network. |
+| `INTERNET` | Connect to the TV and contact the GitHub releases API over HTTPS when you tap **Check for updates**. |
 | `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` | Keep user-initiated work active when the app leaves the foreground. |
 | `WAKE_LOCK` | Keep the CPU awake during an operation. The partial wake lock has a one-hour timeout and is released when the operation finishes. |
 | `POST_NOTIFICATIONS` | Show status and progress on Android 13 and later. Granting this permission is optional. |
 
 The [manifest](app/src/main/AndroidManifest.xml) requests no broad storage access. The Android document picker grants access to the items you select. DropTV stores the last successful address and port in private preferences and keeps its ADB authorization key in Android Keystore. This per-installation key is separate from the release signing certificate. App backup is disabled.
+
+The app picker queries launcher activities locally. Only the packages you select are sent to your TV. Update checks send no app list, files, logs or TV address to GitHub.
 
 Logs may include network addresses, device details, filenames, paths, and package information. Progress notifications can display the current file. Check your lock-screen settings and redact identifying information before sharing logs or screenshots.
 
@@ -258,6 +272,7 @@ To produce a signed build of your own, choose **Build → Generate Signed Bundle
 
 The [test suite](app/src/test/java/dev/droptv) runs without a physical TV or personal documents.
 
+- **BatchTest** checks sequential processing, partial failures, cancellation and disconnection.
 - **DropTVTest** checks address and port validation and bounded log storage.
 - **AdbClientTest** uses a local loopback simulator for authorization, shell output, multi-packet file transfer, connection loss, cancellation, and invalid responses.
 - **FileSenderTest** checks filename handling and runs the generated shell commands in a temporary directory on Linux. The shell-specific cases are skipped on other hosts.
