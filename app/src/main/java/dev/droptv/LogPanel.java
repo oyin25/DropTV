@@ -1,7 +1,6 @@
 package dev.droptv;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -37,12 +36,12 @@ final class LogPanel {
             if (Build.VERSION.SDK_INT < 33) toast("Logs copied");
         });
         screen.findViewById(R.id.clear).setOnClickListener(v ->
-                new AlertDialog.Builder(screen).setTitle("Clear all logs?")
+                Dialogs.show(Dialogs.prompt(screen, "Clear all logs?", "This removes the activity history on this phone.")
                         .setNegativeButton(R.string.cancel, null)
                         .setPositiveButton("Clear", (d, which) -> {
                             TransferService.LOG.clear();
                             render();
-                        }).show());
+                        })));
         screen.findViewById(R.id.export).setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")

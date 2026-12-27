@@ -22,6 +22,15 @@
     <string name="review_packages">Install on TV</string>
     <string name="app_warning">Only app packages are sent. Some phone apps may be incompatible with your TV.</string>
     <string name="updates">Check for updates</string>
+    <string name="about">About</string>
+    <string name="created_by">Created by @tanish7v</string>
+    <string name="retry">Retry selection</string>
+    <string name="choose_source">Choose where to install from.</string>
+    <string name="phone_hint">Choose installed apps</string>
+    <string name="package_hint">Browse files on this phone</string>
+    <string name="auto_check">Check GitHub automatically</string>
+    <string name="version">DropTV %1$s</string>
+    <string name="update_title">DropTV %1$s is available</string>
     <string name="home">Home</string>
     <string name="logs">Logs</string>
     <string name="copy">Copy logs</string>

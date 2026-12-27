@@ -1,5 +1,6 @@
 <resources>
     <style name="DayNightBase" parent="android:style/Theme.Material.Light.NoActionBar" />
+    <style name="DialogBase" parent="android:style/Theme.Material.Light.Dialog.Alert" />
     <color name="canvas">#F6F7FC</color>
     <color name="surface">#FFFFFF</color>
     <color name="primary">#614BEA</color>

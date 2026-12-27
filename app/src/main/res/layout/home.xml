@@ -25,6 +25,15 @@
                 android:src="@drawable/ic_tv" />
             <TextView style="@style/Title" android:text="@string/app_name"
                 android:layout_marginStart="10dp" android:layout_weight="1" android:layout_width="0dp" />
+            <Button
+                android:id="@+id/about"
+                style="@style/DialogSecondary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?android:selectableItemBackgroundBorderless"
+                android:minWidth="48dp"
+                android:paddingHorizontal="8dp"
+                android:text="@string/about" />
             <ImageButton
                 android:id="@+id/help"
                 android:layout_width="48dp"
@@ -135,6 +144,12 @@
                 android:textColor="#FFFFFF"
                 android:background="@drawable/primary"
                 android:text="@string/connect" />
+            <Button
+                android:id="@+id/retry"
+                style="@style/Action"
+                android:layout_marginTop="8dp"
+                android:visibility="gone"
+                android:text="@string/retry" />
         </LinearLayout>
 
         <TextView style="@style/Title"

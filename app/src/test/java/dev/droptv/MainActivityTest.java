@@ -50,6 +50,7 @@ public class MainActivityTest {
 
     @Before public void showScreen() {
         Application app = RuntimeEnvironment.getApplication();
+        Updates.preferences(app).edit().clear().putBoolean("auto", false).commit();
         service = Robolectric.buildService(TransferService.class).create();
         shadowOf(app).setComponentNameAndServiceForBindService(
                 new ComponentName(app, TransferService.class), service.get().onBind(new Intent()));
@@ -235,13 +236,114 @@ public class MainActivityTest {
     @Test public void updateNeedsNewerStableVersionAndMatchingApk() throws Exception {
         JSONObject release = new JSONObject().put("tag_name", "v1.10.0")
                 .put("assets", new JSONArray());
-        assertNull(Updates.available(release, "1.9.0"));
+        assertNull(Release.parse(release, "1.9.0"));
         release.getJSONArray("assets").put(new JSONObject().put("name", "DropTV-v1.10.0.apk")
-                .put("state", "uploaded"));
-        assertEquals("v1.10.0", Updates.available(release, "1.9.0"));
-        assertNull(Updates.available(release, "1.10.0"));
-        assertNull(Updates.available(release, "2.0.0"));
-        assertNull(Updates.available(release.put("prerelease", true), "1.1.0"));
+                .put("state", "uploaded").put("size", 10).put("digest", "sha256:" + SHA));
+        assertEquals("v1.10.0", Release.parse(release, "1.9.0").tag);
+        assertNull(Release.parse(release, "1.10.0"));
+        assertNull(Release.parse(release, "2.0.0"));
+        assertNull(Release.parse(release.put("prerelease", true), "1.1.0"));
+    }
+
+    private static final String SHA = "c5b70c76ed8daa2243bd7a7dff2dda6f9c41f5c00a21c389c02f28d38eebaacf";
+
+    @Test public void slowPickerKeepsUrisAndTvEvenIfServiceHasLostItsConnection() throws Exception {
+        TransferService relay = service.get();
+        relay.model = "Den";
+        relay.address = "192.168.3.41:5555";
+        relay.listener.run();
+        screen.findViewById(R.id.install).performClick();
+        chooseSource(1);
+        int request = shadowOf(screen).getNextStartedActivityForResult().requestCode;
+        relay.model = relay.address = "";
+        relay.listener.run();
+        shadowOf(screen).clearStartedServices();
+        Uri selected = Uri.parse("content://test/new.apk");
+        screen.onActivityResult(request, android.app.Activity.RESULT_OK, new Intent().setData(selected));
+        review().getButton(-1).performClick();
+        idle();
+        Intent task = shadowOf(screen).getNextStartedService();
+        assertEquals("Den", task.getStringExtra("targetModel"));
+        assertEquals("192.168.3.41:5555", task.getStringExtra("targetAddress"));
+        assertEquals(selected, task.getClipData().getItemAt(0).getUri());
+        relay.retry = task;
+        relay.listener.run();
+        screen.findViewById(R.id.retry).performClick();
+        assertEquals(selected, shadowOf(screen).getNextStartedService().getClipData().getItemAt(0).getUri());
+    }
+
+    @Test public void updateRejectsBadDigestSizeAndUnexpectedSignatures() throws Exception {
+        android.content.pm.Signature a = new android.content.pm.Signature("abcd");
+        android.content.pm.Signature b = new android.content.pm.Signature("1234");
+        android.content.pm.Signature[] mine = {a};
+        assertTrue(Release.sameSigner(mine, mine));
+        assertFalse(Release.sameSigner(mine, new android.content.pm.Signature[]{b}));
+        assertFalse(Release.sameSigner(mine, new android.content.pm.Signature[]{a,b}));
+        assertFalse(Release.sameSigner(mine, null));
+        assertThrows(IllegalArgumentException.class, () -> new Release("v3.0.0", "x", 10));
+        assertThrows(IllegalArgumentException.class, () -> new Release("v3.0.0", SHA, Release.MAX + 1));
+        assertThrows(IllegalArgumentException.class, () -> new Release("v3.0.0/other", SHA, 10));
+        Release newer = new Release("v3.0.0", SHA, 4);
+        assertEquals("https://github.com/tanishdt/DropTV/releases/download/v3.0.0/DropTV-v3.0.0.apk",
+                newer.download().toString());
+        assertThrows(java.io.IOException.class, () -> newer.verify(screen, new java.io.ByteArrayInputStream(new byte[4])));
+        assertFalse(new File(screen.getCacheDir(), "updates/DropTV.apk").exists());
+    }
+
+    @Test public void automaticPromptWaitsForIdleAndRespectsLater() throws Exception {
+        android.content.SharedPreferences prefs = Updates.preferences(screen);
+        Updates.remember(prefs, new Release("v1.10.0", SHA, 4));
+        prefs.edit().putBoolean("auto", true).commit();
+        activity.windowFocusChanged(false);
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS);
+        assertNull(ShadowAlertDialog.getLatestAlertDialog());
+        activity.windowFocusChanged(true);
+        shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS);
+        AlertDialog offer = ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(offer);
+        assertTrue(offer.isShowing());
+        assertEquals("Update", offer.getButton(-1).getText().toString());
+        capture("update", offer.getWindow().getDecorView());
+        offer.getButton(-2).performClick();
+        idle();
+        assertEquals("v1.10.0", prefs.getString("later", ""));
+        assertTrue(prefs.getLong("until", 0) > System.currentTimeMillis());
+        assertFalse(prefs.contains("download"));
+        activity.pause().resume().windowFocusChanged(true);
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS);
+        AlertDialog last = ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(last == null || !last.isShowing());
+    }
+
+    @Test public void aboutLinksCreatorAndControlsAutomaticChecks() throws Exception {
+        screen.findViewById(R.id.about).performClick();
+        idle();
+        AlertDialog about = ShadowAlertDialog.getLatestAlertDialog();
+        capture("about", about.getWindow().getDecorView());
+        TextView creator = about.findViewById(R.id.creator);
+        assertEquals("Created by @tanish7v", creator.getText().toString());
+        creator.performClick();
+        assertEquals("https://tanish.digital/", shadowOf(screen).getNextStartedActivity().getDataString());
+        about.findViewById(R.id.auto_check).performClick();
+        assertTrue(Updates.preferences(screen).getBoolean("auto", false));
+        about.findViewById(R.id.auto_check).performClick();
+        assertFalse(Updates.preferences(screen).getBoolean("auto", true));
+        about.dismiss();
+    }
+
+    @Test public void themedSource() throws Exception { captureSource("install"); }
+
+    @Test @Config(qualifiers = "w320dp-h620dp-night-xhdpi")
+    public void themedSourceNight() throws Exception { captureSource("install-night"); }
+
+    private void captureSource(String name) throws Exception {
+        AlertDialog source = Dialogs.source(screen, i -> {});
+        idle();
+        assertEquals(2, source.getListView().getCount());
+        assertEquals(screen.getColor(R.color.ink),
+                ((TextView) source.findViewById(R.id.dialog_title)).getCurrentTextColor());
+        capture(name, source.getWindow().getDecorView());
+        source.dismiss();
     }
 
     @Test @Config(qualifiers = "w320dp-h620dp-night-xhdpi")
@@ -261,9 +363,12 @@ public class MainActivityTest {
     }
 
     private void capture(String name) throws Exception {
+        capture(name, screen.findViewById(R.id.root));
+    }
+
+    private void capture(String name, View view) throws Exception {
         String directory = System.getProperty("droptv.screenshots");
         if (directory == null) return;
-        View view = screen.findViewById(R.id.root);
         Bitmap bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         canvas.drawColor(screen.getColor(R.color.canvas));

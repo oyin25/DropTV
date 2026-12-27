@@ -76,7 +76,7 @@ public class AdbClientTest {
             AtomicBoolean prompted = new AtomicBoolean();
             adb.connect("127.0.0.1", port, () -> assertFalse(prompted.getAndSet(true)));
             assertTrue(prompted.get());
-            assertEquals("TV ✓\r\n", adb.shell("getprop ro.product.model"));
+            assertEquals("TV ✓\r\n", adb.probeModel());
         });
     }
 

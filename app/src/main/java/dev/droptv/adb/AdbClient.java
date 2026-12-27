@@ -50,6 +50,7 @@ public final class AdbClient implements Closeable {
         try {
             socket.connect(new InetSocketAddress(ipv4, port), 8_000);
             socket.setTcpNoDelay(true);
+            socket.setKeepAlive(true);
             socket.setSoTimeout(12_000);
             in = new DataInputStream(socket.getInputStream());
             out = socket.getOutputStream();
@@ -97,7 +98,16 @@ public final class AdbClient implements Closeable {
 
     /** Returns the merged output of the TV's shell. Callers check Package Manager's result. */
     public synchronized String shell(String command) throws IOException {
-        socket.setSoTimeout(120_000);
+        return shell(command, 120_000);
+    }
+
+    /** Bound stale socket detection without shortening installs or approval prompts. */
+    public synchronized String probeModel() throws IOException {
+        return shell("getprop ro.product.model", 4_000);
+    }
+
+    private String shell(String command, int timeout) throws IOException {
+        socket.setSoTimeout(timeout);
         try (Stream stream = new Stream("shell:" + command)) {
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             while (true) {

@@ -49,6 +49,7 @@ public final class TransferService extends Service {
     boolean error;
     int percent = -1;
     Runnable listener;
+    Intent retry;
 
     final class LocalBinder extends Binder {
         TransferService service() { return TransferService.this; }
@@ -73,6 +74,7 @@ public final class TransferService extends Service {
         lastStart = startId;
         if (busy()) return START_NOT_STICKY;
         active = new Job(intent);
+        retry = null;
         error = false;
         result = detail = "";
         percent = -1;
@@ -102,6 +104,7 @@ public final class TransferService extends Service {
         if (old != null) worker.execute(old::close);
         LOG.add("Disconnected from " + address);
         model = address = result = "";
+        retry = null;
         changed();
     }
 
@@ -133,6 +136,7 @@ public final class TransferService extends Service {
             address = job.endpoint;
         }
         error = failed;
+        if (failed && job.preflight) retry = job.intent;
         LOG.add((failed ? "Error • " : "") + message);
         result = !failed && CONNECT.equals(job.action) && connected() ? "" : message;
         active = null;
@@ -163,6 +167,7 @@ public final class TransferService extends Service {
         final String action;
         final Intent intent;
         volatile boolean cancelled;
+        boolean preflight;
         String tvName = model, endpoint = address;
         String file = "", previousStage = "";
         long lastUpdate, lastNotification;
@@ -176,11 +181,22 @@ public final class TransferService extends Service {
 
         @Override public void run() {
             try {
-                String message = CONNECT.equals(action) ? connect() : transfer();
+                String message;
+                if (CONNECT.equals(action)) {
+                    Endpoint target = new Endpoint(intent.getStringExtra("ip"), intent.getStringExtra("port"));
+                    tvName = connect(target);
+                    getSharedPreferences("tv", MODE_PRIVATE).edit()
+                            .putString("ip", target.ip).putString("port", String.valueOf(target.port)).apply();
+                    message = "Connected to " + tvName + " at " + endpoint;
+                } else {
+                    prepareTransfer();
+                    message = transfer();
+                }
                 main.post(() -> finish(this, message, batch.failed != 0));
             } catch (Exception failure) {
                 boolean stopped = cancelled || failure instanceof CancellationException;
                 String message = stopped ? "Cancelled." : explain(failure);
+                if (preflight && !stopped) message += " Your selection is ready to retry.";
                 if (batch.completed > 0 || batch.failed > 1) {
                     message += " " + batch.summary(!SEND.equals(action));
                 }
@@ -199,8 +215,29 @@ public final class TransferService extends Service {
             return reason.length() > 180 ? reason.substring(0, 177) + "…" : reason;
         }
 
-        private String connect() throws Exception {
-            Endpoint target = new Endpoint(intent.getStringExtra("ip"), intent.getStringExtra("port"));
+        private void prepareTransfer() throws Exception {
+            TransferTarget destination = new TransferTarget(intent.getStringExtra("targetAddress"),
+                    intent.getStringExtra("targetModel"));
+            preflight = true;
+            progress("Checking TV connection", 0, -1);
+            AdbClient existing = client;
+            try {
+                tvName = destination.prepare(endpoint,
+                        existing == null || existing.isClosed() ? null : existing::probeModel, target -> {
+                            checkCancelled();
+                            if (existing != null) existing.close();
+                            endpoint = target.toString();
+                            progress("Reconnecting to TV", 0, -1);
+                            return connect(target);
+                        });
+                checkCancelled();
+                preflight = false;
+            } finally {
+                if (preflight && client != null) client.close();
+            }
+        }
+
+        private String connect(Endpoint target) throws Exception {
             endpoint = target.toString();
             log("$ adb connect " + endpoint);
             client = new AdbClient(Identity.load());
@@ -209,16 +246,9 @@ public final class TransferService extends Service {
                 log("Waiting for approval on the TV");
                 progress("Allow debugging on your TV", 0, -1);
             });
-            try {
-                String name = shell("getprop ro.product.model").trim();
-                checkCancelled();
-                tvName = name.isEmpty() || name.length() > 80 ? "Android TV" : name;
-                getSharedPreferences("tv", MODE_PRIVATE).edit()
-                        .putString("ip", target.ip).putString("port", String.valueOf(target.port)).apply();
-                return "Connected to " + tvName + " at " + endpoint;
-            } finally {
-                if (tvName.isEmpty()) client.close();
-            }
+            String name = shell("getprop ro.product.model");
+            checkCancelled();
+            return TransferTarget.name(name);
         }
 
         private String transfer() throws IOException {

@@ -38,6 +38,8 @@ public final class MainActivity extends Activity {
     private LogPanel panel;
     private Link link;
     private AlertDialog picker;
+    private Updates updates;
+    private String targetAddress, targetModel;
     private boolean showLogs;
     private int lastMode = -1;
 
@@ -76,6 +78,11 @@ public final class MainActivity extends Activity {
         send = findViewById(R.id.send);
         install = findViewById(R.id.install);
         panel = new LogPanel(this);
+        updates = new Updates(this);
+        if (state != null) {
+            targetAddress = state.getString("targetAddress");
+            targetModel = state.getString("targetModel");
+        }
 
         SharedPreferences prefs = getSharedPreferences("tv", MODE_PRIVATE);
         ip.setText(prefs.getString("ip", ""));
@@ -85,10 +92,15 @@ public final class MainActivity extends Activity {
             connect.performClick();
             return true;
         });
+        findViewById(R.id.about).setOnClickListener(v -> Dialogs.about(this, updates));
         findViewById(R.id.help).setOnClickListener(v ->
-                new AlertDialog.Builder(this).setTitle(R.string.help)
+                Dialogs.show(Dialogs.prompt(this, getString(R.string.help), null)
                         .setMessage(R.string.instructions).setPositiveButton("Got it", null)
-                        .setNeutralButton(R.string.updates, (d, w) -> Updates.check(this)).show());
+                        .setNegativeButton(R.string.updates, (d, w) -> updates.checkNow())));
+        findViewById(R.id.retry).setOnClickListener(v -> {
+            TransferService service = link.service;
+            if (service != null && !service.busy() && service.retry != null) begin(service.retry);
+        });
         findViewById(R.id.home_tab).setOnClickListener(v -> tab(false, true));
         findViewById(R.id.logs_tab).setOnClickListener(v -> tab(true, true));
         connect.setOnClickListener(v -> connectionAction());
@@ -133,11 +145,30 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean("logs", showLogs);
+        state.putString("targetAddress", targetAddress);
+        state.putString("targetModel", targetModel);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updates.resume();
+    }
+
+    @Override protected void onPause() {
+        updates.pause();
+        super.onPause();
+    }
+
+    boolean canPrompt() {
+        return hasWindowFocus() && !isFinishing() && !isDestroyed()
+                && link.selection == null && (picker == null || !picker.isShowing())
+                && (link.service == null || !link.service.busy());
     }
 
     @Override public Object onRetainNonConfigurationInstance() { return link; }
 
     @Override protected void onDestroy() {
+        updates.destroy();
         if (picker != null) {
             picker.setOnDismissListener(null);
             picker.dismiss();
@@ -194,13 +225,14 @@ public final class MainActivity extends Activity {
             return;
         }
         if (link.service.busy()) return;
+        // Keep the destination across process recreation while DocumentsUI is on top.
+        targetAddress = link.service.address;
+        targetModel = link.service.model;
         if (request == INSTALL) {
-            picker = new AlertDialog.Builder(this).setTitle(R.string.install)
-                    .setItems(new String[]{getString(R.string.phone_apps), getString(R.string.package_files)},
-                            (dialog, index) -> {
-                                if (index == 0) review(new Selection(TransferService.APPS, null));
-                                else pickFiles(INSTALL);
-                            }).setNegativeButton(R.string.cancel, null).show();
+            picker = Dialogs.source(this, index -> {
+                if (index == 0) review(new Selection(TransferService.APPS, null));
+                else pickFiles(INSTALL);
+            });
         } else pickFiles(SEND);
     }
 
@@ -213,6 +245,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int code, Intent data) {
         super.onActivityResult(request, code, data);
+        updates.onResult(request);
         if (code != RESULT_OK || data == null) return;
         Uri uri = data.getData();
         if (request == LogPanel.EXPORT) {
@@ -228,8 +261,8 @@ public final class MainActivity extends Activity {
 
     private void review(Selection selection) {
         link.selection = selection;
-        AlertDialog loading = new AlertDialog.Builder(this).setMessage("Loading selection…")
-                .setNegativeButton(R.string.cancel, null).show();
+        AlertDialog loading = Dialogs.show(Dialogs.prompt(this, "Loading selection…", null)
+                .setNegativeButton(R.string.cancel, null));
         picker = loading;
         loading.setOnDismissListener(d -> {
             if (picker == loading) link.selection = null;
@@ -258,10 +291,15 @@ public final class MainActivity extends Activity {
 
     private void sendSelection(Intent task) {
         link.selection = null;
-        if (link.service == null || !link.service.connected() || link.service.busy()) {
+        if (targetAddress == null && link.service != null && link.service.connected()) {
+            targetAddress = link.service.address;
+            targetModel = link.service.model;
+        }
+        if (targetAddress == null || (link.service != null && link.service.busy())) {
             message("Connect to your TV and try again.", true);
             return;
         }
+        task.putExtra("targetAddress", targetAddress).putExtra("targetModel", targetModel);
         begin(task);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED &&
@@ -286,6 +324,8 @@ public final class MainActivity extends Activity {
         TransferService service = link.service;
         connect.setEnabled(service != null);
         boolean busy = service != null && service.busy();
+        findViewById(R.id.retry).setVisibility(!busy && service != null && service.retry != null
+                ? View.VISIBLE : View.GONE);
         boolean ready = service != null && service.connected();
         int mode = busy ? 2 : ready ? 1 : 0;
         if (mode != lastMode) {

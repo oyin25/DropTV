@@ -61,23 +61,17 @@ final class Selection {
         boolean phone = TransferService.APPS.equals(action);
         int title = phone ? R.string.phone_apps : TransferService.SEND.equals(action)
                 ? R.string.review_files : R.string.review_packages;
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
-                .setTitle(title).setNegativeButton(R.string.cancel, null);
+        AlertDialog.Builder builder = Dialogs.prompt(activity, activity.getString(title),
+                phone ? activity.getString(R.string.app_warning) : null)
+                .setNegativeButton(R.string.cancel, null);
         if (labels.length == 0) {
-            return builder.setMessage(phone ? "No launcher apps found on this phone."
-                    : "Select files from the Android file picker.").show();
+            return Dialogs.show(builder.setMessage(phone ? "No launcher apps found on this phone."
+                    : "Select files from the Android file picker."));
         }
-        if (phone) {
-            android.widget.TextView header = new android.widget.TextView(activity);
-            int pad = Math.round(22 * activity.getResources().getDisplayMetrics().density);
-            header.setPadding(pad, pad, pad, pad / 2);
-            header.setText(activity.getString(title) + "\n" + activity.getString(R.string.app_warning));
-            builder.setCustomTitle(header);
-        }
-        AlertDialog dialog = builder.setMultiChoiceItems(labels, selected, (d, i, checked) -> {
+        AlertDialog dialog = Dialogs.show(builder.setMultiChoiceItems(labels, selected, (d, i, checked) -> {
             selected[i] = checked;
             update((AlertDialog) d);
-        }).setPositiveButton(R.string.send, (d, which) -> start.accept(request(activity))).show();
+        }).setPositiveButton(R.string.send, (d, which) -> start.accept(request(activity))));
         update(dialog);
         return dialog;
     }
@@ -87,6 +81,7 @@ final class Selection {
         for (boolean checked : selected) if (checked) count++;
         Button button = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         button.setEnabled(count > 0);
+        button.setAlpha(count > 0 ? 1f : 0.45f);
         button.setText(dialog.getContext().getString(R.string.send_count, count));
     }
 
