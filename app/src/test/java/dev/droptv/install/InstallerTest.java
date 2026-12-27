@@ -46,6 +46,17 @@ public class InstallerTest {
         assertEquals(apk.length(), transferred);
     }
 
+    @Test public void installedAppGroupsBaseAndSplitsInOneSession() throws Exception {
+        File base = folder.newFile(), split = folder.newFile();
+        Files.write(base.toPath(), "base".getBytes(UTF_8));
+        Files.write(split.toPath(), "extra".getBytes(UTF_8));
+        Installer.installApp(Arrays.asList(base, split), tv, (stage, sent, total) -> {});
+        assertEquals(Arrays.asList("base", "extra"), tv.uploads);
+        assertEquals("pm install-create -r -S 9", tv.commands.get(0));
+        assertEquals("pm install-commit 42", tv.last());
+        assertEquals(6, tv.commands.size());
+    }
+
     @Test public void bundleUsesTvArchitectureAndOverrideDensity() throws Exception {
         File bundle = zip("info.json", "metadata",
                 "split_config.armeabi_v7a.apk", "32bit",

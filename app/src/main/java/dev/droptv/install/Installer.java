@@ -61,6 +61,20 @@ public final class Installer {
         }
     }
 
+    /** An installed app's base APK and all installed splits form one atomic session. */
+    public static void installApp(List<File> apks, Device device, Progress progress)
+            throws IOException {
+        if (apks.isEmpty()) throw new IOException("Missing base APK.");
+        List<Part> parts = new ArrayList<>();
+        for (File apk : apks) {
+            if (!apk.isFile() || !apk.canRead() || apk.length() == 0) {
+                throw new IOException("Cannot read this app. Try selecting its APK or APKM instead.");
+            }
+            parts.add(new Part(apk.length(), -1, () -> new FileInputStream(apk)));
+        }
+        installParts(parts, device, progress);
+    }
+
     private static void installParts(List<Part> parts, Device device, Progress progress)
             throws IOException {
         long total = 0;

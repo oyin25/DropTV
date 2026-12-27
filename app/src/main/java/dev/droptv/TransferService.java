@@ -31,7 +31,7 @@ import dev.droptv.install.Installer;
  * started and in the foreground. All ADB traffic is serialized on one worker.
  */
 public final class TransferService extends Service {
-    static final String CONNECT = "connect", SEND = "send", INSTALL = "install";
+    static final String CONNECT = "connect", SEND = "send", INSTALL = "install", APPS = "apps";
     static final EventLog LOG = new EventLog();
     private static final String CHANNEL = "transfers";
     private static final int NOTIFICATION = 42;
@@ -166,7 +166,8 @@ public final class TransferService extends Service {
         String tvName = model, endpoint = address;
         String file = "", previousStage = "";
         long lastUpdate, lastNotification;
-        int completed;
+        final Batch batch = new Batch();
+        String lastItem;
 
         Job(Intent intent) {
             this.intent = intent;
@@ -176,11 +177,13 @@ public final class TransferService extends Service {
         @Override public void run() {
             try {
                 String message = CONNECT.equals(action) ? connect() : transfer();
-                main.post(() -> finish(this, message, false));
+                main.post(() -> finish(this, message, batch.failed != 0));
             } catch (Exception failure) {
                 boolean stopped = cancelled || failure instanceof CancellationException;
                 String message = stopped ? "Cancelled." : explain(failure);
-                if (completed > 0) message += " Files already sent: " + completed + ".";
+                if (batch.completed > 0 || batch.failed > 1) {
+                    message += " " + batch.summary(!SEND.equals(action));
+                }
                 String finalMessage = message;
                 main.post(() -> finish(this, finalMessage, !stopped));
             }
@@ -221,26 +224,43 @@ public final class TransferService extends Service {
         private String transfer() throws IOException {
             if (client == null || client.isClosed()) throw new IOException("Connect to the TV first.");
             ClipData files = intent.getClipData();
-            int count = files.getItemCount();
-            String saved = "";
-            for (int i = 0; i < count; i++) {
-                checkCancelled();
-                Documents doc = new Documents(getContentResolver(), files.getItemAt(i).getUri());
-                file = (count > 1 ? (i + 1) + "/" + count + "  ·  " : "") + doc.name;
-                log((INSTALL.equals(action) ? "Installing " : "Sending ") + file);
-                if (INSTALL.equals(action)) {
+            String[] apps = intent.getStringArrayExtra(APPS);
+            boolean phone = APPS.equals(action);
+            int count = phone ? (apps == null ? 0 : apps.length)
+                    : (files == null ? 0 : files.getItemCount());
+            batch.run(count, i -> {
+                String prefix = (i + 1) + "/" + count + "  ·  ";
+                file = prefix + (phone ? apps[i] : "Reading selection");
+                previousStage = "";
+                progress("Preparing", 0, -1);
+                if (phone) {
+                    log("Installing " + file);
+                    Installer.installApp(PhoneApps.packages(getPackageManager(), apps[i]),
+                            this, this::progress);
+                    lastItem = apps[i];
+                } else {
+                    Documents doc = new Documents(getContentResolver(), files.getItemAt(i).getUri());
+                    file = prefix + doc.name;
+                    if (SEND.equals(action)) {
+                        log("Sending " + file);
+                        progress("Sending files", 0, doc.size);
+                        try (InputStream in = doc.open()) {
+                            lastItem = FileSender.send(this, in, doc.name, doc.size,
+                                    n -> progress("Sending files", n, doc.size));
+                        }
+                        log("Saved to /sdcard/Download/" + lastItem);
+                        return;
+                    }
+                    log("Installing " + file);
                     doc.install(getCacheDir(), this, this::progress);
-                    return "Installed " + doc.name + " on your TV.";
+                    lastItem = doc.name;
                 }
-                progress("Sending files", 0, doc.size);
-                try (InputStream in = doc.open()) {
-                    saved = FileSender.send(this, in, doc.name, doc.size,
-                            n -> progress("Sending files", n, doc.size));
-                }
-                completed++;
-                log("Saved to /sdcard/Download/" + saved);
-            }
-            return (count == 1 ? saved : count + " files") + " sent to Downloads.";
+                log("Installed " + file);
+            }, () -> cancelled, () -> client.isClosed(),
+                    (i, e) -> log("Failed " + file + " • " + e));
+            if (count > 1) return batch.summary(!SEND.equals(action));
+            return SEND.equals(action) ? lastItem + " sent to Downloads."
+                    : "Installed " + lastItem + " on your TV.";
         }
 
         @Override public String shell(String command) throws IOException {

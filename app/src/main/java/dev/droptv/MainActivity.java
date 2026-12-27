@@ -37,12 +37,14 @@ public final class MainActivity extends Activity {
     private View logs, send, install;
     private LogPanel panel;
     private Link link;
+    private AlertDialog picker;
     private boolean showLogs;
     private int lastMode = -1;
 
     // Keep the same bound service across a rotation, without retaining the old Activity.
     private static final class Link implements ServiceConnection {
         TransferService service;
+        Selection selection;
         Runnable render;
 
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -85,7 +87,8 @@ public final class MainActivity extends Activity {
         });
         findViewById(R.id.help).setOnClickListener(v ->
                 new AlertDialog.Builder(this).setTitle(R.string.help)
-                        .setMessage(R.string.instructions).setPositiveButton("Got it", null).show());
+                        .setMessage(R.string.instructions).setPositiveButton("Got it", null)
+                        .setNeutralButton(R.string.updates, (d, w) -> Updates.check(this)).show());
         findViewById(R.id.home_tab).setOnClickListener(v -> tab(false, true));
         findViewById(R.id.logs_tab).setOnClickListener(v -> tab(true, true));
         connect.setOnClickListener(v -> connectionAction());
@@ -102,6 +105,7 @@ public final class MainActivity extends Activity {
         if (link.service != null) link.service.listener = link.render;
         tab(state != null && state.getBoolean("logs"), false);
         render();
+        if (link.selection != null) review(link.selection);
     }
 
     private void fitWindow() {
@@ -134,6 +138,10 @@ public final class MainActivity extends Activity {
     @Override public Object onRetainNonConfigurationInstance() { return link; }
 
     @Override protected void onDestroy() {
+        if (picker != null) {
+            picker.setOnDismissListener(null);
+            picker.dismiss();
+        }
         link.render = null;
         if (link.service != null) link.service.listener = null;
         if (!isChangingConfigurations()) getApplicationContext().unbindService(link);
@@ -185,9 +193,21 @@ public final class MainActivity extends Activity {
             ip.requestFocus();
             return;
         }
+        if (link.service.busy()) return;
+        if (request == INSTALL) {
+            picker = new AlertDialog.Builder(this).setTitle(R.string.install)
+                    .setItems(new String[]{getString(R.string.phone_apps), getString(R.string.package_files)},
+                            (dialog, index) -> {
+                                if (index == 0) review(new Selection(TransferService.APPS, null));
+                                else pickFiles(INSTALL);
+                            }).setNegativeButton(R.string.cancel, null).show();
+        } else pickFiles(SEND);
+    }
+
+    private void pickFiles(int request) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, request == SEND);
+                .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         startActivityForResult(intent, request);
     }
 
@@ -203,10 +223,45 @@ public final class MainActivity extends Activity {
         ClipData files = data.getClipData();
         if (files == null && uri != null) files = ClipData.newRawUri("selection", uri);
         if (files == null || files.getItemCount() == 0) return;
-        Intent task = new Intent(this, TransferService.class)
-                .setAction(request == INSTALL ? TransferService.INSTALL : TransferService.SEND)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        task.setClipData(files);
+        review(new Selection(request == INSTALL ? TransferService.INSTALL : TransferService.SEND, files));
+    }
+
+    private void review(Selection selection) {
+        link.selection = selection;
+        AlertDialog loading = new AlertDialog.Builder(this).setMessage("Loading selection…")
+                .setNegativeButton(R.string.cancel, null).show();
+        picker = loading;
+        loading.setOnDismissListener(d -> {
+            if (picker == loading) link.selection = null;
+        });
+        new Thread(() -> {
+            try {
+                selection.load(getApplicationContext());
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || !loading.isShowing()) return;
+                    loading.setOnDismissListener(null);
+                    loading.dismiss();
+                    picker = selection.review(this, this::sendSelection);
+                    picker.setOnDismissListener(d -> {
+                        if (link.selection == selection) link.selection = null;
+                    });
+                });
+            } catch (RuntimeException e) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || !loading.isShowing()) return;
+                    loading.dismiss();
+                    message("Couldn’t read the selection. Try the file picker.", true);
+                });
+            }
+        }, "droptv-picker").start();
+    }
+
+    private void sendSelection(Intent task) {
+        link.selection = null;
+        if (link.service == null || !link.service.connected() || link.service.busy()) {
+            message("Connect to your TV and try again.", true);
+            return;
+        }
         begin(task);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED &&

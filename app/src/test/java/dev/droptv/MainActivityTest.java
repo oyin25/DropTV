@@ -1,6 +1,14 @@
 package dev.droptv;
 
 import android.app.Application;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.ResolveInfo;
+import org.robolectric.shadows.ShadowAlertDialog;
+import org.json.JSONObject;
+import org.json.JSONArray;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -139,10 +147,101 @@ public class MainActivityTest {
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, files.getAction());
         assertTrue(files.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
         screen.findViewById(R.id.install).performClick();
+        chooseSource(1);
         Intent app = shadowOf(screen).getNextStartedActivityForResult().intent;
-        assertFalse(app.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, true));
+        assertTrue(app.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
         screen.findViewById(R.id.connect).performClick();
         assertFalse(relay.connected());
+    }
+
+    private void chooseSource(int position) {
+        AlertDialog source = ShadowAlertDialog.getLatestAlertDialog();
+        source.getListView().performItemClick(null, position, position);
+        idle();
+    }
+
+    private AlertDialog review() throws Exception {
+        for (int i = 0; i < 150; i++) {
+            idle();
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            if (dialog != null && dialog.isShowing() && dialog.getListView() != null) return dialog;
+            Thread.sleep(10);
+        }
+        throw new AssertionError("Selection did not load");
+    }
+
+    @Test public void fileAndApkSelectionsWaitForSendAndPreserveOrder() throws Exception {
+        service.get().model = "TV";
+        service.get().listener.run();
+        for (int request : new int[]{101, 102}) {
+            shadowOf(screen).clearStartedServices();
+            Uri first = Uri.parse("content://test/one.apk");
+            Uri second = Uri.parse("content://test/two.apk");
+            ClipData items = ClipData.newRawUri("files", first);
+            items.addItem(new ClipData.Item(second));
+            items.addItem(new ClipData.Item(first));
+            Intent data = new Intent();
+            data.setClipData(items);
+            screen.onActivityResult(request, android.app.Activity.RESULT_OK, data);
+            AlertDialog dialog = review();
+            assertNull(shadowOf(screen).getNextStartedService());
+            assertEquals("Send (2)", dialog.getButton(-1).getText().toString());
+            dialog.getButton(-1).performClick();
+            idle();
+            Intent task = shadowOf(screen).getNextStartedService();
+            assertEquals(request == 101 ? "send" : "install", task.getAction());
+            assertEquals(2, task.getClipData().getItemCount());
+            assertEquals(first, task.getClipData().getItemAt(0).getUri());
+            assertEquals(second, task.getClipData().getItemAt(1).getUri());
+            assertTrue((task.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0);
+        }
+    }
+
+    @Test public void phoneAppsAreOptInAndSendOnlySelectedPackages() throws Exception {
+        service.get().model = "TV";
+        service.get().listener.run();
+        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (String name : new String[]{"org.test.beta", "org.test.alpha", "org.test.gamma"}) {
+            ResolveInfo r = new ResolveInfo();
+            r.activityInfo = new ActivityInfo();
+            r.activityInfo.name = name + ".Main";
+            r.activityInfo.packageName = name;
+            r.activityInfo.applicationInfo = new ApplicationInfo();
+            r.activityInfo.applicationInfo.packageName = name;
+            r.activityInfo.applicationInfo.nonLocalizedLabel = name;
+            shadowOf(screen.getPackageManager()).addResolveInfoForIntent(launcher, r);
+        }
+        shadowOf(screen).clearStartedServices();
+        screen.findViewById(R.id.install).performClick();
+        chooseSource(0);
+        AlertDialog dialog = review();
+        assertFalse(dialog.getButton(-1).isEnabled());
+        for (int i = 0; i < dialog.getListView().getCount(); i++) {
+            String name = dialog.getListView().getItemAtPosition(i).toString();
+            if (name.contains("org.test.alpha") || name.contains("org.test.gamma")) {
+                dialog.getListView().performItemClick(null, i, i);
+            }
+        }
+        assertEquals("Send (2)", dialog.getButton(-1).getText().toString());
+        assertNull(shadowOf(screen).getNextStartedService());
+        dialog.getButton(-1).performClick();
+        idle();
+        Intent task = shadowOf(screen).getNextStartedService();
+        assertEquals("apps", task.getAction());
+        assertArrayEquals(new String[]{"org.test.alpha", "org.test.gamma"},
+                task.getStringArrayExtra("apps"));
+    }
+
+    @Test public void updateNeedsNewerStableVersionAndMatchingApk() throws Exception {
+        JSONObject release = new JSONObject().put("tag_name", "v1.10.0")
+                .put("assets", new JSONArray());
+        assertNull(Updates.available(release, "1.9.0"));
+        release.getJSONArray("assets").put(new JSONObject().put("name", "DropTV-v1.10.0.apk")
+                .put("state", "uploaded"));
+        assertEquals("v1.10.0", Updates.available(release, "1.9.0"));
+        assertNull(Updates.available(release, "1.10.0"));
+        assertNull(Updates.available(release, "2.0.0"));
+        assertNull(Updates.available(release.put("prerelease", true), "1.1.0"));
     }
 
     @Test @Config(qualifiers = "w320dp-h620dp-night-xhdpi")

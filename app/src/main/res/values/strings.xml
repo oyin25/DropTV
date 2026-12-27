@@ -14,7 +14,14 @@
     <string name="send">Send files</string>
     <string name="to_folder">To TV Downloads</string>
     <string name="install">Install apps</string>
-    <string name="formats">APK &amp; APKM</string>
+    <string name="formats">Phone apps, APK &amp; APKM</string>
+    <string name="phone_apps">Apps on this phone</string>
+    <string name="package_files">APK or APKM files</string>
+    <string name="send_count">Send (%1$d)</string>
+    <string name="review_files">Send to TV Downloads</string>
+    <string name="review_packages">Install on TV</string>
+    <string name="app_warning">Only app packages are sent. Some phone apps may be incompatible with your TV.</string>
+    <string name="updates">Check for updates</string>
     <string name="home">Home</string>
     <string name="logs">Logs</string>
     <string name="copy">Copy logs</string>
