@@ -217,10 +217,10 @@ public class MainActivityTest {
         chooseSource(0);
         AlertDialog dialog = review();
         assertFalse(dialog.getButton(-1).isEnabled());
-        for (int i = 0; i < dialog.getListView().getCount(); i++) {
-            String name = dialog.getListView().getItemAtPosition(i).toString();
+        for (int i = 0; i < ((android.widget.AdapterView<?>) dialog.findViewById(android.R.id.list)).getCount(); i++) {
+            String name = ((android.widget.AdapterView<?>) dialog.findViewById(android.R.id.list)).getItemAtPosition(i).toString();
             if (name.contains("org.test.alpha") || name.contains("org.test.gamma")) {
-                dialog.getListView().performItemClick(null, i, i);
+                ((android.widget.AdapterView<?>) dialog.findViewById(android.R.id.list)).performItemClick(null, i, i);
             }
         }
         assertEquals("Send (2)", dialog.getButton(-1).getText().toString());

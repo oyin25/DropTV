@@ -100,6 +100,7 @@ final class Selection {
         Button mode = new Button(builder.getContext(), null, android.R.attr.borderlessButtonStyle);
         mode.setText("Grid view");
         GridView grid = new GridView(a);
+        grid.setId(android.R.id.list);
         box.addView(search, -1, -2);
         box.addView(mode, -2, -2);
         box.addView(grid, -1, Ui.dp(a, 360));
@@ -108,7 +109,7 @@ final class Selection {
         AlertDialog[] dialog = new AlertDialog[1];
         BaseAdapter adapter = new BaseAdapter() {
             @Override public int getCount() { return shown.size(); }
-            @Override public Object getItem(int p) { return shown.get(p); }
+            @Override public Object getItem(int p) { return labels[shown.get(p)]; }
             @Override public long getItemId(int p) { return shown.get(p); }
             @Override public View getView(int p, View old, ViewGroup parent) {
                 int i = shown.get(p);
