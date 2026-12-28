@@ -26,6 +26,8 @@ import android.widget.EditText;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.ArrayDeque;
+import java.util.List;
 
 public final class MainActivity extends Activity {
     private static final int SEND = 101, INSTALL = 102;
@@ -42,6 +44,8 @@ public final class MainActivity extends Activity {
     private String targetAddress, targetModel;
     private boolean showLogs;
     private int lastMode = -1;
+    private final ArrayDeque<Intent> queue = new ArrayDeque<>();
+    private boolean sawBusy;
 
     // Keep the same bound service across a rotation, without retaining the old Activity.
     private static final class Link implements ServiceConnection {
@@ -105,6 +109,7 @@ public final class MainActivity extends Activity {
         findViewById(R.id.logs_tab).setOnClickListener(v -> tab(true, true));
         connect.setOnClickListener(v -> connectionAction());
         send.setOnClickListener(v -> choose(SEND));
+        findViewById(R.id.my_tvs).setOnClickListener(v -> showTvs());
         install.setOnClickListener(v -> choose(INSTALL));
 
         link = (Link) getLastNonConfigurationInstance();
@@ -202,6 +207,7 @@ public final class MainActivity extends Activity {
         TransferService service = link.service;
         if (service == null) return;
         if (service.busy()) {
+            queue.clear();
             service.cancel();
         } else if (service.connected()) {
             service.disconnect();
@@ -215,6 +221,16 @@ public final class MainActivity extends Activity {
                 message(e.getMessage(), true);
             }
         }
+    }
+
+    private void showTvs() {
+        if (link.service == null || link.service.busy() || link.service.connected()) return;
+        hideKeyboard();
+        picker = TvStore.pick(this, (address, number) -> {
+            ip.setText(address);
+            port.setText(String.valueOf(number));
+            connectionAction();
+        });
     }
 
     private void choose(int request) {
@@ -299,14 +315,42 @@ public final class MainActivity extends Activity {
             message("Connect to your TV and try again.", true);
             return;
         }
-        task.putExtra("targetAddress", targetAddress).putExtra("targetModel", targetModel);
-        begin(task);
+        List<String[]> tvs = TvStore.targets(this);
+        if (tvs.size() < 2) {
+            task.putExtra("targetAddress", targetAddress).putExtra("targetModel", targetModel);
+            begin(task);
+        } else chooseTvs(task, tvs);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED &&
                 !getSharedPreferences("tv", MODE_PRIVATE).getBoolean("asked", false)) {
             getSharedPreferences("tv", MODE_PRIVATE).edit().putBoolean("asked", true).apply();
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 104);
         }
+    }
+
+    private void chooseTvs(Intent task, List<String[]> tvs) {
+        String[] names = new String[tvs.size()];
+        boolean[] on = new boolean[names.length];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = tvs.get(i)[0] + "\n" + tvs.get(i)[1];
+            on[i] = tvs.get(i)[1].equals(targetAddress);
+        }
+        picker = Dialogs.show(Dialogs.prompt(this, "Send to", "TVs receive one after another.")
+                .setMultiChoiceItems(names, on, (d, i, checked) -> on[i] = checked)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.send, (d, w) -> {
+                    queue.clear();
+                    for (int i = 0; i < on.length; i++) {
+                        if (!on[i]) continue;
+                        queue.add(new Intent(task).putExtra("targetAddress", tvs.get(i)[1])
+                                .putExtra("targetModel", tvs.get(i)[0]));
+                    }
+                    Intent first = queue.poll();
+                    if (first != null) {
+                        sawBusy = false;
+                        begin(first);
+                    }
+                }));
     }
 
     private void begin(Intent request) {
@@ -326,6 +370,14 @@ public final class MainActivity extends Activity {
         boolean busy = service != null && service.busy();
         findViewById(R.id.retry).setVisibility(!busy && service != null && service.retry != null
                 ? View.VISIBLE : View.GONE);
+        if (busy) sawBusy = true;
+        else if (sawBusy && service != null && !queue.isEmpty()) {
+            sawBusy = false;
+            findViewById(R.id.root).post(() -> {
+                Intent next = queue.poll();
+                if (next != null) begin(next);
+            });
+        }
         boolean ready = service != null && service.connected();
         int mode = busy ? 2 : ready ? 1 : 0;
         if (mode != lastMode) {
@@ -335,6 +387,7 @@ public final class MainActivity extends Activity {
             }
             lastMode = mode;
             findViewById(R.id.fields).setVisibility(mode == 0 ? View.VISIBLE : View.GONE);
+            findViewById(R.id.my_tvs).setVisibility(mode == 0 ? View.VISIBLE : View.GONE);
             findViewById(R.id.progress_area).setVisibility(busy ? View.VISIBLE : View.GONE);
             connect.setText(busy ? R.string.cancel : ready ? R.string.disconnect : R.string.connect);
             connect.setBackgroundResource(mode == 0 ? R.drawable.primary : R.drawable.secondary);

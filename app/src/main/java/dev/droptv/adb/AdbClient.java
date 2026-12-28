@@ -121,6 +121,47 @@ public final class AdbClient implements Closeable {
         }
     }
 
+    /** Feeds exactly size bytes to a command's input and returns what it prints. */
+    public synchronized String exec(String command, InputStream source, long size,
+            LongConsumer onTotalBytesSent) throws IOException {
+        socket.setSoTimeout(120_000);
+        try (Stream stream = new Stream("exec:" + command)) {
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] chunk = new byte[Math.min(MAX_DATA, payloadLimit)];
+            long total = 0;
+            boolean closed = false;
+            int count;
+            while (!closed && (count = source.read(chunk)) != -1) {
+                if (count == 0) throw new IOException("File provider stopped supplying data.");
+                send(WRTE, stream.local, stream.remote, chunk, count);
+                while (true) {
+                    Packet packet = stream.next();
+                    if (packet.type == OKAY) break;
+                    if (packet.type == CLSE) {
+                        closed = true;
+                        break;
+                    }
+                    collect(output, packet);
+                }
+                onTotalBytesSent.accept(total += count);
+            }
+            if (!closed && total != size) throw new IOException("The file changed while sending.");
+            while (!closed) {
+                Packet packet = stream.next();
+                if (packet.type == CLSE) closed = true;
+                else if (packet.type != OKAY) collect(output, packet);
+            }
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private void collect(ByteArrayOutputStream output, Packet packet) throws IOException {
+        if (packet.type != WRTE || output.size() + packet.data.length > MAX_PACKET) {
+            throw new IOException("Unexpected or oversized ADB response.");
+        }
+        output.write(packet.data);
+    }
+
     /** Streams SYNC v1 data with backpressure. The caller retains ownership of source. */
     public synchronized void push(InputStream source, String remotePath, LongConsumer onTotalBytesSent)
             throws IOException {

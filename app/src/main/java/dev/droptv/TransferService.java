@@ -248,7 +248,9 @@ public final class TransferService extends Service {
             });
             String name = shell("getprop ro.product.model");
             checkCancelled();
-            return TransferTarget.name(name);
+            String model = TransferTarget.name(name);
+            TvStore.save(TransferService.this, target.ip, target.port, model);
+            return model;
         }
 
         private String transfer() throws IOException {
@@ -307,6 +309,15 @@ public final class TransferService extends Service {
             checkCancelled();
             log("$ adb push [stream] " + path);
             client.push(input, path, progress);
+        }
+
+        @Override public String stream(String command, InputStream input, long size,
+                LongConsumer progress) throws IOException {
+            checkCancelled();
+            log("$ adb exec-in " + command);
+            String output = client.exec(command, input, size, progress);
+            if (!output.trim().isEmpty()) log(output);
+            return output;
         }
 
         private void log(String text) {
