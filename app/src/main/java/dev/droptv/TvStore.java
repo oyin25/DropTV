@@ -87,7 +87,7 @@ final class TvStore {
         List<Tv> saved = load(screen);
         List<Tv> rows = new ArrayList<>(saved);
         AlertDialog.Builder b = Dialogs.prompt(screen, "My TVs", "Scanning your Wi-Fi…");
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(b.getContext(),
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(b.getContext(),
                 android.R.layout.simple_list_item_1, new ArrayList<String>()) {
             @Override public android.view.View getView(int i, android.view.View old,
                     android.view.ViewGroup parent) {
