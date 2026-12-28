@@ -97,6 +97,22 @@ public final class TransferService extends Service {
                 .setOngoing(true).setOnlyAlertOnce(true).build();
     }
 
+    /** One shell command for the Manage tab; the result arrives on the main thread. */
+    void run(String command, java.util.function.Consumer<String> done) {
+        LOG.add("$ adb shell " + command);
+        worker.execute(() -> {
+            String out;
+            try {
+                if (client == null || client.isClosed()) throw new java.io.IOException("Connect to the TV first.");
+                out = client.shell(command);
+            } catch (java.io.IOException e) {
+                out = "Error: " + e.getMessage();
+            }
+            String result = out;
+            main.post(() -> done.accept(result));
+        });
+    }
+
     void disconnect() {
         if (busy()) return;
         AdbClient old = client;

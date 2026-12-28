@@ -46,6 +46,8 @@ public final class MainActivity extends Activity {
     private int lastMode = -1;
     private final ArrayDeque<Intent> queue = new ArrayDeque<>();
     private boolean sawBusy;
+    private boolean managing;
+    private ManagePanel manage;
 
     // Keep the same bound service across a rotation, without retaining the old Activity.
     private static final class Link implements ServiceConnection {
@@ -82,6 +84,19 @@ public final class MainActivity extends Activity {
         send = findViewById(R.id.send);
         install = findViewById(R.id.install);
         panel = new LogPanel(this);
+        manage = new ManagePanel(this, findViewById(R.id.manage), new ManagePanel.Host() {
+            @Override public TransferService service() { return link.service; }
+            @Override public void connectTo(String endpoint) {
+                if (link.service == null || link.service.busy()) return;
+                if (link.service.connected()) link.service.disconnect();
+                String[] parts = endpoint.split(":");
+                ip.setText(parts[0]);
+                port.setText(parts[1]);
+                home.postDelayed(MainActivity.this::connectionAction, 500);
+                tab(false, true);
+            }
+        });
+        findViewById(R.id.manage_tab).setOnClickListener(v -> showManage());
         updates = new Updates(this);
         if (state != null) {
             targetAddress = state.getString("targetAddress");
@@ -184,8 +199,24 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private void showManage() {
+        hideKeyboard();
+        managing = true;
+        showLogs = false;
+        home.setVisibility(View.GONE);
+        logs.setVisibility(View.GONE);
+        findViewById(R.id.manage).setVisibility(View.VISIBLE);
+        findViewById(R.id.home_tab).setSelected(false);
+        findViewById(R.id.logs_tab).setSelected(false);
+        findViewById(R.id.manage_tab).setSelected(true);
+        manage.refresh(true);
+    }
+
     private void tab(boolean selectLogs, boolean animate) {
-        if (animate && showLogs == selectLogs) return;
+        if (animate && !managing && showLogs == selectLogs) return;
+        managing = false;
+        findViewById(R.id.manage).setVisibility(View.GONE);
+        findViewById(R.id.manage_tab).setSelected(false);
         if (animate) hideKeyboard();
         showLogs = selectLogs;
         View selected = showLogs ? logs : home;
@@ -365,6 +396,7 @@ public final class MainActivity extends Activity {
 
     private void render() {
         if (showLogs) panel.scheduleRefresh();
+        if (managing) manage.refresh(false);
         TransferService service = link.service;
         connect.setEnabled(service != null);
         boolean busy = service != null && service.busy();
