@@ -165,7 +165,7 @@ public class MainActivityTest {
         for (int i = 0; i < 150; i++) {
             idle();
             AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-            if (dialog != null && dialog.isShowing() && dialog.getListView() != null) return dialog;
+            if (dialog != null && dialog.isShowing() && (dialog.getListView() != null || dialog.findViewById(android.R.id.list) != null)) return dialog;
             Thread.sleep(10);
         }
         throw new AssertionError("Selection did not load");
