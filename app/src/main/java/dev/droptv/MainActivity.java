@@ -363,7 +363,7 @@ public final class MainActivity extends Activity {
         String[] names = new String[tvs.size()];
         boolean[] on = new boolean[names.length];
         for (int i = 0; i < names.length; i++) {
-            names[i] = tvs.get(i)[0] + "\n" + tvs.get(i)[1];
+            names[i] = TvStore.label(this, tvs.get(i)[1], tvs.get(i)[0]) + "\n" + tvs.get(i)[1];
             on[i] = tvs.get(i)[1].equals(targetAddress);
         }
         picker = Dialogs.show(Dialogs.prompt(this, "Send to", "TVs receive one after another.")

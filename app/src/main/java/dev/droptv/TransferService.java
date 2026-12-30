@@ -113,7 +113,79 @@ public final class TransferService extends Service {
         });
     }
 
+    /** done receives "" on success, otherwise the reason. */
+    void download(String command, java.io.OutputStream out, java.util.function.Consumer<String> done) {
+        LOG.add("$ adb exec-out " + command);
+        worker.execute(() -> {
+            String error = "";
+            try (java.io.OutputStream target = out) {
+                if (client == null || client.isClosed()) throw new java.io.IOException("Connect to the TV first.");
+                if (client.download(command, target) == 0) error = "The TV sent nothing.";
+            } catch (java.io.IOException e) {
+                // A half-read stream would corrupt the connection.
+                if (client != null) client.close();
+                error = String.valueOf(e.getMessage());
+            }
+            String result = error;
+            main.post(() -> done.accept(result));
+        });
+    }
+
+    // The key helper has its own connection and thread, so transfers never delay a button.
+    private final ExecutorService keys = Executors.newSingleThreadExecutor();
+    private AdbClient keyClient;
+    private AdbClient.Input keyInput;
+    private String keyAddress = "";
+    private long keyFailed;
+
+    /** Presses a TV key through the helper, or the slower shell command if it can't run. */
+    void press(int code, java.util.function.Consumer<String> done) {
+        String target = address;
+        keys.execute(() -> {
+            try {
+                if (keyInput == null || !target.equals(keyAddress)) {
+                    if (System.currentTimeMillis() - keyFailed < 60_000) {
+                        throw new java.io.IOException("Helper unavailable");
+                    }
+                    startHelper(target);
+                }
+                if (code > 0) keyInput.write(String.valueOf(code));
+                main.post(() -> done.accept(""));
+            } catch (Exception e) {
+                if (keyInput != null || keyClient != null) keyFailed = System.currentTimeMillis();
+                stopHelper();
+                main.post(() -> {
+                    if (code > 0) run("input keyevent " + code, done);
+                    else {
+                        LOG.add("Fast remote unavailable: " + e.getMessage());
+                        done.accept("");
+                    }
+                });
+            }
+        });
+    }
+
+    private void startHelper(String target) throws Exception {
+        stopHelper();
+        String[] parts = target.split(":");
+        keyClient = new AdbClient(Identity.load());
+        keyClient.connect(parts[0], Integer.parseInt(parts[1]), () -> {});
+        String path = "/sdcard/droptv-helper.jar";
+        try (java.io.InputStream jar = getAssets().open("droptv-helper.jar")) {
+            keyClient.push(jar, path, sent -> {});
+        }
+        keyInput = keyClient.start("CLASSPATH=" + path + " app_process / Helper");
+        keyAddress = target;
+    }
+
+    private void stopHelper() {
+        if (keyClient != null) keyClient.close();
+        keyClient = null;
+        keyInput = null;
+    }
+
     void disconnect() {
+        keys.execute(this::stopHelper);
         if (busy()) return;
         AdbClient old = client;
         client = null;

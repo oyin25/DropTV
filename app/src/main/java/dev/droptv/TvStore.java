@@ -76,6 +76,12 @@ final class TvStore {
         store(c, list);
     }
 
+    /** The user's name for a TV. The model name stays stored for verifying the target. */
+    static String label(Context c, String endpoint, String model) {
+        String alias = prefs(c).getString("alias:" + endpoint, "");
+        return alias.isEmpty() ? model : alias;
+    }
+
     /** Each entry is {name, "ip:port"}. */
     static List<String[]> targets(Context c) {
         List<String[]> out = new ArrayList<>();
@@ -96,7 +102,7 @@ final class TvStore {
                         s.length > 1 ? s[1] : "", false, false);
             }
         };
-        for (Tv tv : saved) adapter.add(tv.name + "\nSaved • " + tv.ip + ":" + tv.port);
+        for (Tv tv : saved) adapter.add(label(screen, tv.ip + ":" + tv.port, tv.name) + "\nSaved • " + tv.ip + ":" + tv.port);
         b.setAdapter(adapter, (d, which) -> {
             Tv tv = rows.get(which);
             if (!tv.ip.isEmpty()) choose.accept(tv.ip, tv.port);

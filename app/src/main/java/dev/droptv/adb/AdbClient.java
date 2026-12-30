@@ -162,6 +162,52 @@ public final class AdbClient implements Closeable {
         output.write(packet.data);
     }
 
+    /** A command left running, fed one line at a time. */
+    public interface Input {
+        void write(String line) throws IOException;
+    }
+
+    /** Starts a command, waits until it prints "ready", and keeps its input open. */
+    public synchronized Input start(String command) throws IOException {
+        socket.setSoTimeout(15_000);
+        Stream stream = new Stream("exec:" + command);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        while (!new String(output.toByteArray(), StandardCharsets.UTF_8).contains("ready")) {
+            Packet packet = stream.next();
+            if (packet.type == CLSE) {
+                throw new IOException(new String(output.toByteArray(), StandardCharsets.UTF_8));
+            }
+            if (packet.type == WRTE) collect(output, packet);
+        }
+        return line -> {
+            synchronized (AdbClient.this) {
+                socket.setSoTimeout(3_000);
+                byte[] data = (line + "\n").getBytes(StandardCharsets.UTF_8);
+                send(WRTE, stream.local, stream.remote, data, data.length);
+                while (true) {
+                    Packet packet = stream.next();
+                    if (packet.type == OKAY) return;
+                    if (packet.type == CLSE) throw new IOException("The TV helper stopped.");
+                }
+            }
+        };
+    }
+
+    /** Copies a command's raw output; returns the byte count. */
+    public synchronized long download(String command, java.io.OutputStream out) throws IOException {
+        socket.setSoTimeout(120_000);
+        try (Stream stream = new Stream("exec:" + command)) {
+            long total = 0;
+            while (true) {
+                Packet packet = stream.next();
+                if (packet.type == CLSE) return total;
+                if (packet.type != WRTE) continue;
+                out.write(packet.data);
+                total += packet.data.length;
+            }
+        }
+    }
+
     /** Streams SYNC v1 data with backpressure. The caller retains ownership of source. */
     public synchronized void push(InputStream source, String remotePath, LongConsumer onTotalBytesSent)
             throws IOException {
