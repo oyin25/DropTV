@@ -526,7 +526,7 @@ final class FileManager {
         menu.setOnMenuItemClickListener(m -> {
             int i = m.getItemId();
             if (i == 0) {
-                ((android.content.ClipboardManager) a.getSystemService("clipboard")).setPrimaryClip(
+                ((android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE)).setPrimaryClip(
                         android.content.ClipData.newPlainText("path",
                                 android.text.TextUtils.join("\n", picked)));
             } else if (i == 1) details();
