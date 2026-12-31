@@ -50,7 +50,17 @@ final class Remote {
     private boolean swipe;
 
     private void open() {
-        Dialog dialog = new Dialog(a, android.R.style.Theme_Material_NoActionBar);
+        Dialog dialog = new Dialog(a, android.R.style.Theme_Material_NoActionBar) {
+            @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+                int code = event.getKeyCode();
+                boolean up = code == android.view.KeyEvent.KEYCODE_VOLUME_UP;
+                if (on("volume", false) && (up || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) {
+                    if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) key(up ? 24 : 25);
+                    return true;
+                }
+                return super.dispatchKeyEvent(event);
+            }
+        };
         LinearLayout body = column();
         body.setBackgroundColor(BG);
         body.setPadding(dp(16), dp(8), dp(16), dp(8));
@@ -141,19 +151,13 @@ final class Remote {
 
         decorate(body);
         body.setKeepScreenOn(on("awake", false));
-        dialog.setOnKeyListener((d, code, event) -> {
-            boolean up = code == android.view.KeyEvent.KEYCODE_VOLUME_UP;
-            if (!on("volume", false) || !up && code != android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
-                return false;
-            }
-            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) key(up ? 24 : 25);
-            return true;
-        });
         screen = body;
         FrameLayout frame = new FrameLayout(a);
         frame.setBackgroundColor(BG);
         frame.setFitsSystemWindows(true);
         frame.addView(body);
+        frame.addView(volumePanel(), new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        s.run("media volume --stream 3 --get", this::readVolume);
         dialog.setContentView(frame);
         // Start the helper now so the first button press is already fast.
         s.press(0, out -> {});
@@ -406,11 +410,48 @@ final class Remote {
         return prefs().getInt("rc." + name, fallback);
     }
 
+    private static android.media.AudioTrack click;
+
+    /** A short synthesized "tock", so there is no sound file to import. */
+    private void sound() {
+        if (!on("sound", true)) return;
+        try {
+            if (click == null) {
+                short[] data = new short[1100];
+                java.util.Random noise = new java.util.Random(7);
+                for (int i = 0; i < data.length; i++) {
+                    double wave = Math.sin(i * 2 * Math.PI * 1700 / 44100) + 0.6 * (noise.nextDouble() - 0.5);
+                    data[i] = (short) (wave * Math.exp(-i / 130.0) * 14000);
+                }
+                click = new android.media.AudioTrack(android.media.AudioManager.STREAM_MUSIC, 44100,
+                        android.media.AudioFormat.CHANNEL_OUT_MONO,
+                        android.media.AudioFormat.ENCODING_PCM_16BIT, data.length * 2,
+                        android.media.AudioTrack.MODE_STATIC);
+                click.write(data, 0, data.length);
+            } else {
+                click.stop();
+                click.reloadStaticData();
+            }
+            click.play();
+        } catch (RuntimeException e) {
+            click = null; // Audio is unavailable; the press still works.
+        }
+    }
+
     private void buzz(View v) {
+        sound();
         int level = number("haptic", 1);
         if (level == 0) return;
-        v.performHapticFeedback(level == 1 ? HapticFeedbackConstants.KEYBOARD_TAP
-                : HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+        try {
+            android.os.Vibrator motor = (android.os.Vibrator)
+                    a.getSystemService(android.content.Context.VIBRATOR_SERVICE);
+            motor.vibrate(android.os.VibrationEffect.createOneShot(level == 1 ? 25 : 55,
+                    level == 1 ? 120 : 255));
+        } catch (SecurityException e) {
+            // VIBRATE permission is missing from the manifest.
+            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
+                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+        }
     }
 
     private void shrink(View v, boolean down) {
@@ -475,10 +516,113 @@ final class Remote {
             return;
         }
         int sent = mapped.isEmpty() ? code : Integer.parseInt(mapped);
+        if ((sent == 24 || sent == 25) && volumeMax > 0) {
+            int wanted = volume + (sent == 24 ? 1 : -1);
+            if (keysIgnored) {
+                changeVolume(wanted);
+                return;
+            }
+            // Fast path: press through the helper now, and check the real level afterwards.
+            if (!checking) before = volume;
+            checking = true;
+            showVolume(wanted);
+            timer.removeCallbacks(checkVolume);
+            timer.postDelayed(checkVolume, 800);
+        }
         waiting = true;
         s.press(sent, out -> {
             waiting = false;
             if (out.startsWith("Error:")) Toast.makeText(a, out, Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private LinearLayout volumePanel;
+    private android.widget.SeekBar volumeBar;
+    private TextView volumeText;
+    private int volume, volumeMax, volumeSent = -1;
+    private boolean volumeBusy;
+    private final Runnable hideVolume = () -> volumePanel.setVisibility(View.GONE);
+
+    /** The TV's media volume, shown on the phone while it changes. */
+    private View volumePanel() {
+        volumePanel = column();
+        volumePanel.setBackground(surface(dp(18)));
+        volumePanel.setPadding(dp(16), dp(12), dp(16), dp(14));
+        volumePanel.setElevation(dp(12));
+        volumePanel.setVisibility(View.GONE);
+        volumeText = new TextView(a);
+        volumeText.setTextColor(WHITE);
+        volumeText.setTextSize(15);
+        volumeBar = new android.widget.SeekBar(a);
+        volumeBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar bar, int value, boolean user) {
+                if (user) changeVolume(value);
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar bar) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar bar) {}
+        });
+        volumePanel.addView(volumeText);
+        volumePanel.addView(volumeBar, -1, dp(40));
+        return volumePanel;
+    }
+
+    private void readVolume(String out) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("volume is (\\d+) in range \\[\\d+\\.\\.(\\d+)\\]").matcher(out);
+        if (!m.find()) return; // Volume buttons then act as ordinary TV keys.
+        volume = Integer.parseInt(m.group(1));
+        volumeMax = Integer.parseInt(m.group(2));
+        volumeBar.setMax(volumeMax);
+        volumeBar.setProgress(volume);
+    }
+
+    private boolean checking, keysIgnored;
+    private int before;
+    private final Runnable checkVolume = () -> verifyVolume();
+
+    private void verifyVolume() {
+        s.run("media volume --stream 3 --get", out -> {
+            int wanted = volume;
+            readVolume(out);
+            checking = false;
+            // If the level never moved, this TV ignores volume keys, so set it directly.
+            if (volume == before && wanted != before) {
+                keysIgnored = true;
+                volumeSent = -1;
+                changeVolume(wanted);
+            } else {
+                showVolume(volume);
+            }
+        });
+    }
+
+    private void changeVolume(int level) {
+        showVolume(level);
+        sendVolume();
+    }
+
+    private void showVolume(int level) {
+        volume = Math.max(0, Math.min(volumeMax, level));
+        volumeBar.setProgress(volume);
+        volumeText.setText("TV volume  " + volume + " / " + volumeMax);
+        volumePanel.setVisibility(View.VISIBLE);
+        timer.removeCallbacks(hideVolume);
+        timer.postDelayed(hideVolume, 2500);
+    }
+
+    /** Only one command runs at a time, and the newest level is always sent last. */
+    private void sendVolume() {
+        if (volumeBusy || volume == volumeSent) return;
+        volumeBusy = true;
+        volumeSent = volume;
+        s.run("media volume --show --stream 3 --set " + volume, out -> {
+            volumeBusy = false;
+            if (out.startsWith("Error:")) {
+                volumeSent = -1;
+                Toast.makeText(a, out, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            sendVolume();
         });
     }
 
@@ -498,6 +642,7 @@ final class Remote {
                 "Repeat every: " + number("speed", 300) + " ms",
                 "Phone volume keys control TV: " + (on("volume", false) ? "On" : "Off"),
                 "Keep phone screen on: " + (on("awake", false) ? "On" : "Off"),
+                "Click sound: " + (on("sound", true) ? "On" : "Off"),
                 "Add app key", "Map buttons", "Reset remote settings"};
         choose("Remote settings", items, i -> {
             android.content.SharedPreferences.Editor edit = prefs().edit();
@@ -508,12 +653,13 @@ final class Remote {
             else if (i == 4) edit.putInt("rc.speed", next(speeds, number("speed", 300)));
             else if (i == 5) edit.putBoolean("rc.volume", !on("volume", false));
             else if (i == 6) edit.putBoolean("rc.awake", !on("awake", false));
-            else if (i == 7) {
+            else if (i == 7) edit.putBoolean("rc.sound", !on("sound", true));
+            else if (i == 8) {
                 // Three rows is the most that fits without scrolling.
                 if (saved().size() < 9) addKey();
                 else Toast.makeText(a, "Hold a key to remove one first", Toast.LENGTH_SHORT).show();
                 return;
-            } else if (i == 8) {
+            } else if (i == 9) {
                 mapping();
                 return;
             } else {
@@ -660,6 +806,20 @@ final class Remote {
         Pad(Context c) { super(c); }
 
         private float downX, downY;
+        private int held;
+
+        /** Leans the pad so the pressed side sinks, like a physical rocker. */
+        private void lean(int code) {
+            held = code;
+            invalidate();
+            if (!on("animation", true)) return;
+            setCameraDistance(8000 * getResources().getDisplayMetrics().density);
+            float rx = code == 19 ? 16 : code == 20 ? -16 : 0;
+            float ry = code == 22 ? 16 : code == 21 ? -16 : 0;
+            float scale = code == 23 ? 0.95f : code == 0 ? 1f : 0.98f;
+            animate().rotationX(rx).rotationY(ry).scaleX(scale).scaleY(scale)
+                    .setDuration(code == 0 ? 160 : 60).start();
+        }
 
         private float radius() { return Math.min(getWidth(), getHeight()) / 2f - dp(12); }
 
@@ -680,7 +840,23 @@ final class Remote {
                 c.drawText("Swipe to move, tap for OK", x, y, p);
                 return;
             }
-            c.drawCircle(x, y, r * 0.38f, p);
+            // The side being held is shaded, and the center button slides toward it.
+            float ox = held == 22 ? dp(9) : held == 21 ? -dp(9) : 0;
+            float oy = held == 20 ? dp(9) : held == 19 ? -dp(9) : 0;
+            if (held >= 19 && held <= 22) {
+                float start = held == 22 ? -45 : held == 20 ? 45 : held == 21 ? 135 : 225;
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0x558B74FF);
+                c.drawArc(x - r, y - r, x + r, y + r, start, 90, true, p);
+            }
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0x66000000);
+            c.drawCircle(x + ox * 0.4f, y + oy * 0.4f + dp(5), r * 0.39f, p);
+            p.setColor(held == 23 ? 0xFF343650 : 0xFF2A2C3E);
+            c.drawCircle(x + ox, y + oy, r * 0.38f, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(ACCENT);
+            c.drawCircle(x + ox, y + oy, r * 0.38f, p);
             p.setColor(WHITE);
             p.setStrokeWidth(dp(3));
             p.setStrokeCap(Paint.Cap.ROUND);
@@ -695,7 +871,7 @@ final class Remote {
             p.setStyle(Paint.Style.FILL);
             p.setTextSize(dp(18));
             p.setTextAlign(Paint.Align.CENTER);
-            c.drawText("OK", x, y + dp(6), p);
+            c.drawText("OK", x + ox, y + oy + dp(6), p);
         }
 
         private int direction(float x, float y) {
@@ -710,12 +886,12 @@ final class Remote {
                 downY = y;
                 if (!swipe && Math.hypot(x, y) > radius()) return false;
                 buzz(this);
-                shrink(this, true);
+                lean(swipe ? 0 : direction(x, y));
                 if (!swipe && direction(x, y) != 23) startRepeat(direction(x, y));
                 return true;
             }
             if (e.getAction() == MotionEvent.ACTION_MOVE) return true;
-            shrink(this, false);
+            lean(0);
             stopRepeat();
             if (e.getAction() != MotionEvent.ACTION_UP) return true;
             if (repeated) {

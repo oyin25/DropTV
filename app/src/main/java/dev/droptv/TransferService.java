@@ -72,6 +72,10 @@ public final class TransferService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         lastStart = startId;
+        if ("dev.droptv.DISCONNECT".equals(intent.getAction())) {
+            disconnect();
+            return START_NOT_STICKY;
+        }
         if (busy()) return START_NOT_STICKY;
         active = new Job(intent);
         retry = null;
@@ -94,6 +98,30 @@ public final class TransferService extends Service {
                 .setContentTitle(stage).setContentText(detail.isEmpty() ? getString(R.string.app_name) : detail)
                 .setSmallIcon(R.drawable.ic_tv).setContentIntent(open)
                 .setProgress(100, Math.max(0, percent), percent < 0)
+                .setOngoing(true).setOnlyAlertOnce(true).build();
+    }
+
+    private MediaMirror mirror;
+
+    private void stopMirror() {
+        if (mirror != null) mirror.stop();
+    }
+
+    void note(String message) {
+        main.post(() -> LOG.add(message));
+    }
+
+    private Notification connectedNotification() {
+        PendingIntent open = PendingIntent.getActivity(this, 0,
+                new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent stop = PendingIntent.getService(this, 1,
+                new Intent(this, TransferService.class).setAction("dev.droptv.DISCONNECT"),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(this, CHANNEL)
+                .setContentTitle("Connected to " + model).setContentText(address)
+                .setSmallIcon(R.drawable.ic_tv).setContentIntent(open)
+                .addAction(new Notification.Action.Builder(null, "Disconnect", stop).build())
                 .setOngoing(true).setOnlyAlertOnce(true).build();
     }
 
@@ -193,6 +221,9 @@ public final class TransferService extends Service {
         LOG.add("Disconnected from " + address);
         model = address = result = "";
         retry = null;
+        stopMirror();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
         changed();
     }
 
@@ -229,20 +260,28 @@ public final class TransferService extends Service {
         result = !failed && CONNECT.equals(job.action) && connected() ? "" : message;
         active = null;
         if (wakeLock.isHeld()) wakeLock.release();
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        stopSelfResult(lastStart);
+        if (connected()) {
+            startForeground(NOTIFICATION, connectedNotification());
+            if (mirror == null) mirror = new MediaMirror(this, CHANNEL);
+            mirror.start(address);
+        } else {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelfResult(lastStart);
+        }
         changed();
     }
 
     @Override public void onTimeout(int startId, int fgsType) {
         cancel();
         if (client != null) client.close();
+        stopMirror();
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
 
     @Override public void onDestroy() {
         destroyed = true;
+        stopMirror();
         listener = null;
         if (active != null) active.cancelled = true;
         if (client != null) client.close();

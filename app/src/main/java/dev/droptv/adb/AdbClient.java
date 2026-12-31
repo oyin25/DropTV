@@ -193,6 +193,28 @@ public final class AdbClient implements Closeable {
         };
     }
 
+    /** Passes each printed line to the listener until the command or connection ends. */
+    public synchronized void watch(String command, java.util.function.Consumer<String> listener)
+            throws IOException {
+        socket.setSoTimeout(30_000);
+        try (Stream stream = new Stream("exec:" + command)) {
+            ByteArrayOutputStream line = new ByteArrayOutputStream();
+            while (true) {
+                Packet packet = stream.next();
+                if (packet.type == CLSE) return;
+                if (packet.type != WRTE) continue;
+                for (byte b : packet.data) {
+                    if (b != '\n') {
+                        if (line.size() < 4096) line.write(b);
+                        continue;
+                    }
+                    listener.accept(new String(line.toByteArray(), StandardCharsets.UTF_8));
+                    line.reset();
+                }
+            }
+        }
+    }
+
     /** Copies a command's raw output; returns the byte count. */
     public synchronized long download(String command, java.io.OutputStream out) throws IOException {
         socket.setSoTimeout(120_000);
